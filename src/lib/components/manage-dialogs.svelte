@@ -10,7 +10,10 @@
 	import { Switch } from "$lib/components/ui/switch/index.js";
 	import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
 	import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
-	import DownloadIcon from "@lucide/svelte/icons/download";
+	import ArrowDownToLineIcon from "@lucide/svelte/icons/arrow-down-to-line";
+	import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
+	import { Badge } from "$lib/components/ui/badge/index.js";
+	import { timeAgo } from "$lib/format";
 	import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
 	import { updater } from "$lib/updater.svelte";
 	import { onMount } from "svelte";
@@ -76,48 +79,56 @@
 </AlertDialog.Root>
 
 <Dialog.Root open={app.settingsOpen} onOpenChange={(o) => (app.settingsOpen = o)}>
-	<Dialog.Content class="sm:max-w-[480px]">
+	<Dialog.Content class="sm:max-w-[500px]">
 		<Dialog.Header>
 			<Dialog.Title>Settings</Dialog.Title>
 		</Dialog.Header>
-		<label class="flex cursor-pointer items-center gap-4 rounded-lg px-4 py-3 ring-1 ring-border">
+		<label class="flex cursor-pointer items-center gap-4 rounded-lg border px-4 py-3">
 			<span class="flex-1">
 				<span class="block text-sm font-medium">Keep Switcher open after launch</span>
 				<span class="text-muted-foreground block text-xs">Otherwise it minimizes once the game starts.</span>
 			</span>
 			<Switch checked={app.snap?.settings.keepOpen ?? false} onCheckedChange={(v) => app.setKeepOpen(v)} />
 		</label>
-		<div class="grid gap-1">
-			<p class="text-sm font-medium">Riot Client</p>
-			<p class="text-muted-foreground font-mono text-xs break-all">{app.snap?.clientPath ?? "Not found"}</p>
-		</div>
-		<div class="grid gap-2">
-			<p class="text-sm font-medium">Saved sessions</p>
-			<p class="text-muted-foreground font-mono text-xs break-all">{app.snap?.profilesDir}</p>
-			<Button variant="outline" class="w-fit" onclick={() => api.openFolder()}><FolderOpenIcon /> Open folder</Button>
-		</div>
-		<div class="flex items-center gap-4">
-			<div class="flex-1">
-				<p class="text-sm font-medium">Version {updater.version || "–"}</p>
-				<p class="text-muted-foreground text-xs">
-					{#if updater.progress !== null}
-						Downloading update… {Math.round(updater.progress * 100)}%
-					{:else if updater.update}
-						Version {updater.update.version} is ready to install.
-					{:else}
-						Updates come from GitHub Releases.
+		<div class="flex items-center gap-4 rounded-lg border px-4 py-3">
+			<div class="grid size-8 shrink-0 place-items-center rounded-lg {updater.update ? 'bg-red-500/15' : 'bg-success/12'}">
+				{#if updater.update}
+					<ArrowDownToLineIcon class="text-primary size-4" />
+				{:else}
+					<CircleCheckIcon class="text-success size-4" />
+				{/if}
+			</div>
+			<div class="min-w-0 flex-1">
+				<div class="flex items-center gap-2">
+					<p class="text-sm font-medium">Switcher {updater.version}</p>
+					{#if updater.update}
+						<Badge>{updater.update.version} available</Badge>
+					{:else if updater.checkedAt}
+						<Badge variant="secondary">Up to date</Badge>
 					{/if}
+				</div>
+				<p class="text-muted-foreground truncate text-xs">
+					{updater.checkedAt ? `Checked ${timeAgo(updater.checkedAt)}` : "Not checked yet"} · updates come from GitHub
 				</p>
 			</div>
 			{#if updater.update}
-				<Button disabled={updater.progress !== null} onclick={() => updater.install()}>
-					<DownloadIcon /> Update
-				</Button>
+				<Button onclick={() => (updater.open = true)}>View</Button>
 			{:else}
 				<Button variant="outline" disabled={updater.checking} onclick={() => updater.check()}>
-					<RefreshCwIcon class={updater.checking ? "animate-spin" : ""} /> Check for updates
+					<RefreshCwIcon class={updater.checking ? "animate-spin" : ""} /> Check
 				</Button>
 			{/if}
+		</div>
+		<div class="rounded-lg border px-4 py-3">
+			<p class="text-sm font-medium">Riot Client</p>
+			<p class="text-muted-foreground font-mono text-[11px] break-all">{app.snap?.clientPath ?? "Not found"}</p>
+		</div>
+		<div class="flex items-center gap-4 rounded-lg border px-4 py-3">
+			<div class="min-w-0 flex-1">
+				<p class="text-sm font-medium">Saved sessions</p>
+				<p class="text-muted-foreground font-mono text-[11px] break-all">{app.snap?.profilesDir}</p>
+			</div>
+			<Button variant="outline" onclick={() => api.openFolder()}><FolderOpenIcon /> Open</Button>
 		</div>
 		<div class="bg-accent flex gap-3 rounded-lg p-3">
 			<ShieldCheckIcon class="text-success mt-0.5 size-4 shrink-0" />

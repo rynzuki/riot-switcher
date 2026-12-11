@@ -10,6 +10,7 @@
 	import Prompts from "$lib/components/prompts.svelte";
 	import ManageDialogs from "$lib/components/manage-dialogs.svelte";
 
+	import UpdateDialog from "$lib/components/update-dialog.svelte";
 	import { updater } from "$lib/updater.svelte";
 
 	onMount(() => {
@@ -37,4 +38,5 @@
 <AddAccountDialog />
 <Prompts />
 <ManageDialogs />
+<UpdateDialog />
 <Toaster position="bottom-right" richColors />

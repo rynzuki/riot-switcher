@@ -14,6 +14,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Commit subjects since the previous tag become the notes in Switcher's update dialog.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          prev=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          {
+            echo 'body<<NOTES_EOF'
+            git log --no-merges --pretty='- %s' "${prev:+$prev..}HEAD" | grep -v '^- Release v' || true
+            echo 'NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
 
@@ -38,7 +52,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Riot Switcher v__VERSION__
-          releaseBody: See the commits since the last release for what changed.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
