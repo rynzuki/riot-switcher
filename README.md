@@ -26,12 +26,12 @@
 
 ---
 
-If you play on more than one Riot account (a main, a smurf, a region or duo account), switching means signing out,
+If you play on more than one Riot account (a main, an alt, a region or duo account), switching means signing out,
 typing a password, waiting for the Riot Client, then clicking through to the game. Riot Switcher turns that into one
 click: pick the account, pick the game, press <kbd>Enter</kbd>.
 
 <p align="center">
-  <img src="docs/media/switch.png" alt="Riot Switcher: Smurf selected, VALORANT chosen, the action bar shows 'Main → Smurf · VALORANT'" width="88%">
+  <img src="docs/media/switch.png" alt="Riot Switcher: Alt selected, VALORANT chosen, the action bar shows 'Main → Alt · VALORANT'" width="88%">
 </p>
 
 ## Features
@@ -39,7 +39,7 @@ click: pick the account, pick the game, press <kbd>Enter</kbd>.
 - **One-click switch & play.** Closes the Riot Client, saves the current account's session, signs in as the target
   and starts the game, skipping the Riot Client home screen.
 - **No passwords, ever.** Switcher only keeps each account's own Riot Client "Stay signed in" session, on your PC.
-- **Says what it will do before it does it.** The action bar spells out the route ("Main → Smurf · VALORANT") and every
+- **Says what it will do before it does it.** The action bar spells out the route ("Main → Alt · VALORANT") and every
   step, and a switch shows live progress.
 - **Remembers a game per account.** Your VALORANT account opens VALORANT, your League account opens League.
 - **Safe around running games.** Asks before closing a game that's still running, and offers to save an unsaved
@@ -48,7 +48,7 @@ click: pick the account, pick the game, press <kbd>Enter</kbd>.
 - **Updates itself.** Signed updates from GitHub Releases, with a what's-new dialog.
 
 <p align="center">
-  <img src="docs/media/switching.png" alt="A switch in progress: step 3 of 4, signing in as Smurf" width="88%">
+  <img src="docs/media/switching.png" alt="A switch in progress: step 3 of 4, signing in as Alt" width="88%">
 </p>
 
 ## How it works
@@ -63,13 +63,13 @@ sequenceDiagram
     participant U as You
     participant S as Switcher
     participant R as Riot Client
-    U->>S: Switch & play (Smurf, VALORANT)
+    U->>S: Switch & play (Alt, VALORANT)
     S->>R: Close every Riot process, wait for file handles to be released
     S->>S: Save Main's session folder
-    S->>S: Atomically swap in Smurf's session folder
+    S->>S: Atomically swap in Alt's session folder
     S->>R: Start RiotClientServices --launch-product=valorant
     S->>R: Poll the local API until signed in, then launch the game
-    R-->>U: VALORANT starts as Smurf
+    R-->>U: VALORANT starts as Alt
 ```
 
 ## Engineering notes
@@ -136,9 +136,12 @@ Back both up: without them, installed copies can't accept new updates.
 
 ## Disclaimer
 
-Riot Switcher is an independent project. It isn't affiliated with, endorsed by or sponsored by Riot Games. League of
-Legends, VALORANT and Teamfight Tactics are trademarks of Riot Games, Inc. Saved sessions stay on your PC; use the app
-at your own discretion.
+Riot Switcher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are
+trademarks or registered trademarks of Riot Games, Inc.
+
+Riot Switcher is an unofficial tool that works with the Riot Client's saved sign-in. Saved sessions stay on your PC.
+Don't use it to share accounts: Riot's Terms of Service forbid that. Use it at your own discretion.
 
 ## License
 
