@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/rynzuki/riot-switcher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rynzuki/riot-switcher?style=flat-square&color=D13F44&label=release"></a>
+  <a href="https://github.com/rynzuki/riot-switcher/actions/workflows/test.yml?query=branch%3Amain"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/rynzuki/riot-switcher/test.yml?branch=main&style=flat-square&label=tests"></a>
   <a href="https://github.com/rynzuki/riot-switcher/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/rynzuki/riot-switcher/total?style=flat-square&color=26262A"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-26262A?style=flat-square">
   <img alt="Rust + Tauri 2 + Svelte 5" src="https://img.shields.io/badge/Rust%20·%20Tauri%202%20·%20Svelte%205-26262A?style=flat-square">
