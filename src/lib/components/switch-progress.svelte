@@ -8,31 +8,35 @@
 
 	let { run }: { run: SwitchRun } = $props();
 
-	const start = $derived(gameInfo(run.game) ? `Starting ${gameInfo(run.game)!.name}` : "Opening the Riot Client");
+	const game = $derived(gameInfo(run.game));
+	const start = $derived(game ? `Starting ${game.name}` : "Opening the Riot Client");
+	// Step labels stay short and name-free so four of them fit the narrowest window;
+	// the account names live in the title.
 	const steps = $derived(
 		[
-			{ id: 0, label: "Close Riot Client" },
-			{ id: 1, label: run.fromLabel ? `Save ${run.fromLabel}'s session` : "Check current session" },
-			{ id: 2, label: `Sign in as ${run.toLabel}` },
-			{ id: 3, label: start },
+			{ id: 0, label: "Close Riot" },
+			{ id: 1, label: run.fromLabel ? "Save session" : "Check session" },
+			{ id: 2, label: "Sign in" },
+			{ id: 3, label: game ? `Start ${game.short}` : "Open Riot" },
 		].filter((s) => !run.same || s.id === 3)
 	);
 	const doneCount = $derived(steps.filter((s) => s.id < run.step).length);
 	const finished = $derived(run.step >= 4);
-	const title = $derived(finished ? (run.same ? start : `Signed in as ${run.toLabel}`) : run.same ? `${start}…` : `Switching to ${run.toLabel}…`);
+	const switching = $derived(run.fromLabel ? `Switching from ${run.fromLabel} to ${run.toLabel}…` : `Switching to ${run.toLabel}…`);
+	const title = $derived(finished ? (run.same ? start : `Signed in as ${run.toLabel}`) : run.same ? `${start}…` : switching);
 </script>
 
 <footer class="bg-sidebar flex shrink-0 flex-col gap-3.5 border-t pt-4.5 pr-6 pb-5 pl-8" aria-live="polite">
-	<div class="flex items-center justify-between">
-		<div class="flex items-center gap-2.5">
+	<div class="flex items-center justify-between gap-4">
+		<div class="flex min-w-0 items-center gap-2.5">
 			{#if finished}
-				<CircleCheckIcon class="text-success size-4.5" />
+				<CircleCheckIcon class="text-success size-4.5 shrink-0" />
 			{:else}
-				<LoaderCircleIcon class="text-accent-text size-4.5 animate-spin" />
+				<LoaderCircleIcon class="text-accent-text size-4.5 shrink-0 animate-spin" />
 			{/if}
-			<p class="text-[15px] font-semibold">{title}</p>
+			<p class="truncate text-[15px] font-semibold">{title}</p>
 		</div>
-		<p class="text-muted-foreground text-[13px]">
+		<p class="text-muted-foreground shrink-0 text-[13px]">
 			{finished ? "Done" : `Step ${Math.min(doneCount + 1, steps.length)} of ${steps.length}`}
 		</p>
 	</div>
@@ -41,7 +45,7 @@
 		{#each steps as s (s.id)}
 			{@const state = finished || s.id < run.step ? "done" : s.id === run.step ? "active" : "todo"}
 			<div
-				class="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-[13px]
+				class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-[13px]
 					{state === 'active' ? 'bg-accent font-semibold' : ''} {state === 'todo' ? 'text-muted-foreground' : ''}"
 			>
 				{#if state === "done"}
