@@ -3,6 +3,7 @@
 	import type { Account } from "$lib/api";
 	import { GAMES, gameInfo } from "$lib/games";
 	import { timeAgo } from "$lib/format";
+	import { updater } from "$lib/updater.svelte";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import { Switch } from "$lib/components/ui/switch/index.js";
 	import AccountAvatar from "./account-avatar.svelte";
@@ -15,6 +16,7 @@
 	import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
 	import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
 	import LogInIcon from "@lucide/svelte/icons/log-in";
+	import CornerDownLeftIcon from "@lucide/svelte/icons/corner-down-left";
 
 	let { acc }: { acc: Account } = $props();
 
@@ -44,7 +46,22 @@
 		app.perform({ kind: "switch", puuid: acc.puuid, game: withGame ? app.game : null });
 	}
 
+	// Enter switches and plays, unless the key belongs to something else:
+	// a field being typed in, a focused button (other than a game option), or an open dialog.
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key !== "Enter" || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		if (app.busy || blocked) return;
+		if (app.adding || app.renaming || app.removing || app.settingsOpen || app.unsavedPrompt || app.gamePrompt || updater.open)
+			return;
+		const t = e.target as HTMLElement | null;
+		const free = !t || t === document.body || t.closest("[data-enter-plays]");
+		if (!free) return;
+		e.preventDefault();
+		play(true);
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <section class="flex min-w-0 flex-1 flex-col">
 	<div class="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-6">
@@ -95,7 +112,7 @@
 					The game starts right after the switch, skipping the Riot Client home screen.
 				</p>
 			</div>
-			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2">
+			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2" data-enter-plays>
 				{#each GAMES as g (g.id)}
 					<GameCard game={g} selected={app.game === g.id} disabled={app.busy} onclick={() => app.pickGame(g.id)} />
 				{/each}
@@ -136,9 +153,13 @@
 			<Button variant="outline" disabled={blocked} onclick={() => play(false)}>
 				<MonitorIcon class="text-muted-foreground" /> Riot Client only
 			</Button>
-			<Button size="lg" disabled={blocked} onclick={() => play(true)}>
+			<Button size="lg" class="pr-2.5" disabled={blocked} onclick={() => play(true)}>
 				<PlayIcon />
 				{signedIn ? "Play" : "Switch & play"}
+				<kbd class="ml-1 grid h-5 place-items-center rounded bg-white/15 px-1.5" title="Enter">
+					<CornerDownLeftIcon class="size-3" />
+					<span class="sr-only">Enter</span>
+				</kbd>
 			</Button>
 		</footer>
 	{/if}
