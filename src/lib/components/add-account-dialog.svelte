@@ -14,10 +14,12 @@
 	let nickname = $state("");
 	let phase = $state<"waiting" | "saving" | "not-remembered">("waiting");
 	const reauth = $derived(app.adding?.reauth ?? null);
+	/** Riot is closed, the session cleared and the client open at its sign-in screen. */
+	const ready = $derived(app.adding?.ready ?? false);
 
-	// Reset whenever the dialog opens.
+	// Reset whenever the dialog opens (not when it becomes ready, so a nickname typed meanwhile stays).
 	$effect(() => {
-		if (app.adding) {
+		if (app.adding?.id !== undefined) {
 			untrack(() => {
 				nickname = app.adding?.reauth?.label ?? "";
 				phase = "waiting";
@@ -27,16 +29,17 @@
 
 	// Poll faster while waiting for the sign-in.
 	$effect(() => {
-		if (!app.adding) return;
+		if (!ready) return;
 		const t = setInterval(() => app.refresh(), 1500);
 		return () => clearInterval(t);
 	});
 
 	// The session was cleared before the client opened, so any signed-in
 	// account that shows up now is the one the user just signed in with.
+	// Until then `current` is still the account being switched away from.
 	$effect(() => {
 		const cur = app.current;
-		if (!app.adding || !cur || untrack(() => phase) === "saving") return;
+		if (!ready || !cur || untrack(() => phase) === "saving") return;
 		if (!cur.remembered) {
 			phase = "not-remembered";
 			return;
@@ -55,7 +58,9 @@
 	});
 
 	const steps = $derived([
-		{ title: "Sign in to the Riot Client", desc: reauth ? `Use ${reauth.riotId}.` : "Use the account you want to add." },
+		ready
+			? { title: "Sign in to the Riot Client", desc: reauth ? `Use ${reauth.riotId}.` : "Use the account you want to add." }
+			: { title: "Opening the Riot Client…", desc: "Closing it first and clearing the current sign-in." },
 		{ title: "Tick “Stay signed in”", desc: "Without it there is no session to save." },
 		{
 			title: phase === "saving" ? "Saving…" : "Waiting for sign-in…",
@@ -87,7 +92,7 @@
 
 		<div class="bg-background divide-y overflow-hidden rounded-[10px] border border-input">
 			{#each steps as s, i (i)}
-				{@const active = i === 2}
+				{@const active = i === (ready ? 2 : 0)}
 				<div class="flex items-center gap-3 px-3.5 py-3 {active ? 'bg-accent' : ''}">
 					<span
 						class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold
@@ -109,7 +114,7 @@
 		</div>
 
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => api.openRiotClient()}><RotateCcwIcon class="text-muted-foreground" /> Reopen Riot Client</Button>
+			<Button variant="ghost" disabled={!ready} onclick={() => api.openRiotClient()}><RotateCcwIcon class="text-muted-foreground" /> Reopen Riot Client</Button>
 			<Button variant="outline" onclick={() => (app.adding = null)}>Cancel</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

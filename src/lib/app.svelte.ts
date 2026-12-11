@@ -32,7 +32,9 @@ class AppStore {
 
 	unsavedPrompt = $state<{ action: Action; opts: Opts } | null>(null);
 	gamePrompt = $state<{ action: Action; opts: Opts; game: string } | null>(null);
-	adding = $state<{ reauth: Account | null } | null>(null);
+	/** `ready` is false while Riot is being closed and the session cleared. */
+	adding = $state<{ id: number; reauth: Account | null; ready: boolean } | null>(null);
+	private addId = 0;
 	renaming = $state<Account | null>(null);
 	removing = $state<Account | null>(null);
 	settingsOpen = $state(false);
@@ -126,14 +128,20 @@ class AppStore {
 			return;
 		}
 		const o = { saveCurrent: opts.saveCurrent ?? false, force: opts.force ?? false };
+		// Open the dialog straight away; closing Riot can take several seconds.
+		const id = ++this.addId;
+		const stillOpen = () => this.adding?.id === id;
 		try {
 			if (action.kind === "switch") {
 				await this.doSwitch(action, o);
 			} else {
+				this.adding = { id, reauth: action.reauth, ready: false };
 				await api.beginAdd(o.saveCurrent, o.force);
-				this.adding = { reauth: action.reauth };
+				// Unless the user cancelled while waiting.
+				if (stillOpen()) this.adding = { id, reauth: action.reauth, ready: true };
 			}
 		} catch (e) {
+			if (stillOpen()) this.adding = null;
 			const msg = errorText(e);
 			if (msg.startsWith(GAME_RUNNING)) {
 				this.gamePrompt = { action, opts: o, game: msg.slice(GAME_RUNNING.length) };
