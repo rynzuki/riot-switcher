@@ -1,6 +1,6 @@
 [package]
 name = "riot-switcher"
-version = "0.2.1"
+version = "0.3.0"
 description = "A Tauri App"
 authors = ["rynzuki <https://github.com/rynzuki>"]
 license = "GPL-3.0-only"
