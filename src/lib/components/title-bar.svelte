@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getCurrentWindow } from "@tauri-apps/api/window";
-	import ArrowLeftRightIcon from "@lucide/svelte/icons/arrow-left-right";
+	import logo from "$lib/assets/logo.svg";
 	import MinusIcon from "@lucide/svelte/icons/minus";
 	import SquareIcon from "@lucide/svelte/icons/square";
 	import XIcon from "@lucide/svelte/icons/x";
@@ -11,7 +11,7 @@
 
 <header data-tauri-drag-region class="bg-sidebar flex h-9 shrink-0 items-center justify-between border-b">
 	<div class="pointer-events-none flex items-center gap-2 pl-3.5">
-		<ArrowLeftRightIcon class="text-accent-text size-3.5" />
+		<img src={logo} alt="" class="size-4" />
 		<span class="text-muted-foreground text-[13px] font-medium">Riot Switcher</span>
 	</div>
 	<div class="flex h-full">
