@@ -36,6 +36,7 @@ pub fn run() {
             app.manage(AppState {
                 paths: Arc::new(paths),
                 busy: Mutex::new(()),
+                session_gen: Default::default(),
             });
             Ok(())
         })

@@ -9,7 +9,10 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -19,6 +22,15 @@ pub struct AppState {
     pub paths: Arc<Paths>,
     /// Held for the whole of a switch so two can't overlap.
     pub busy: Mutex<()>,
+    /// Bumped whenever Switcher itself swaps or clears the Riot session, so a
+    /// sign-out watcher from an earlier switch knows the change wasn't Riot's.
+    pub session_gen: Arc<AtomicU64>,
+}
+
+impl AppState {
+    fn next_session(&self) -> u64 {
+        self.session_gen.fetch_add(1, Ordering::SeqCst) + 1
+    }
 }
 
 #[derive(Serialize)]
@@ -96,8 +108,10 @@ pub fn switch_account(
     }
 
     let already_signed_in = p.current().is_some_and(|c| c.puuid == puuid);
+    let mut generation = None;
     if !already_signed_in {
         check_game(force)?;
+        generation = Some(st.next_session());
         progress(&app, 0);
         riot::stop_all()?;
         progress(&app, 1);
@@ -114,21 +128,27 @@ pub fn switch_account(
         target.game = game;
     }
     p.write(&target)?;
-    if !already_signed_in {
-        watch_for_sign_out(app, st.paths.clone(), puuid);
+    if let Some(generation) = generation {
+        watch_for_sign_out(app, &st, generation, puuid);
     }
     Ok(())
 }
 
 /// After a switch, watch the session file for a while. If the Riot Client
 /// throws the saved session away (Riot signed the account out), mark the
-/// account as expired so the UI can ask for a fresh sign-in.
-fn watch_for_sign_out(app: AppHandle, paths: Arc<Paths>, puuid: String) {
+/// account as expired so the UI can ask for a fresh sign-in. Stops as soon as
+/// Switcher changes the session itself (another switch, adding an account).
+fn watch_for_sign_out(app: AppHandle, st: &AppState, generation: u64, puuid: String) {
+    let (paths, session_gen) = (st.paths.clone(), st.session_gen.clone());
+    let superseded = move || session_gen.load(Ordering::SeqCst) != generation;
     thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(90);
         let mut misses = 0;
         while Instant::now() < end {
             thread::sleep(Duration::from_secs(3));
+            if superseded() {
+                return;
+            }
             match paths.current() {
                 Some(id) if id.puuid == puuid => misses = 0,
                 Some(_) => return,
@@ -136,6 +156,10 @@ fn watch_for_sign_out(app: AppHandle, paths: Arc<Paths>, puuid: String) {
                 None => {
                     misses += 1;
                     if misses >= 2 {
+                        // Re-check: Switcher may have cleared it during the last sleep.
+                        if superseded() {
+                            return;
+                        }
                         if let Some(mut acc) = paths.account(&puuid) {
                             acc.expired = true;
                             let _ = paths.write(&acc);
@@ -162,6 +186,7 @@ pub fn begin_add_account(
         .map_err(|_| "A switch is already running.")?;
     let p = &st.paths;
     check_game(force)?;
+    st.next_session();
     riot::stop_all()?;
     p.save_current(save_current, None)?;
     fsx::replace_dir(None, &p.riot_data, None)
