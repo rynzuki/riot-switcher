@@ -10,7 +10,7 @@ web
 
 ## Users
 
-Players on Windows who own several Riot accounts (main, smurfs, region or duo accounts) and switch between them a few times a day, typically right before queueing, in a dim room at a gaming PC.
+Players on Windows who own several Riot accounts (main, alts, region or duo accounts) and switch between them a few times a day, typically right before queueing, in a dim room at a gaming PC.
 
 ## Product Purpose
 

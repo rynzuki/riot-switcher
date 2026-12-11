@@ -5,7 +5,7 @@ primary_target: "riot-launcher.pen"
 related_targets: []
 ---
 
-# Surface: Riot Switcher desktop app (all screens in riot-launcher.pen)
+# Surface: Switcher desktop app (all screens in riot-launcher.pen)
 
 Mode: Operate. Audience: multi-account Riot players on Windows, switching right before queueing. Job: pick account and game, switch, play. Constraints: dark only, 1120x720 window, no password claims, not Riot-branded.
 

@@ -110,7 +110,7 @@
 
 		<div class="grid gap-2">
 			<Label for="nickname">Nickname (optional)</Label>
-			<Input id="nickname" placeholder="e.g. Smurf, Duo account" bind:value={nickname} />
+			<Input id="nickname" placeholder="e.g. Alt, Duo account" bind:value={nickname} />
 		</div>
 
 		<Dialog.Footer>
