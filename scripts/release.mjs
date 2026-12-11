@@ -9,7 +9,8 @@ if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
 	process.exit(1);
 }
 const git = (...args) => execFileSync("git", args, { stdio: "inherit" });
-if (execFileSync("git", ["status", "--porcelain"]).toString().trim()) {
+// Untracked files are fine: only the version files get committed.
+if (execFileSync("git", ["status", "--porcelain", "--untracked-files=no"]).toString().trim()) {
 	console.error("Commit or stash your changes first.");
 	process.exit(1);
 }
