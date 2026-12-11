@@ -12,3 +12,6 @@ vite.config.ts.timestamp-*
 # Rust
 /src-tauri/target
 
+
+# Local Claude Code settings
+.claude/
