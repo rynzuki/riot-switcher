@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/banner.png" alt="Riot Switcher: one click from account to in-game" width="100%">
+  <img src="docs/media/banner.png" alt="Switcher: one click from account to in-game" width="100%">
 </p>
 
 <p align="center">
@@ -27,11 +27,11 @@
 ---
 
 If you play on more than one Riot account (a main, an alt, a region or duo account), switching means signing out,
-typing a password, waiting for the Riot Client, then clicking through to the game. Riot Switcher turns that into one
+typing a password, waiting for the Riot Client, then clicking through to the game. Switcher turns that into one
 click: pick the account, pick the game, press <kbd>Enter</kbd>.
 
 <p align="center">
-  <img src="docs/media/switch.png" alt="Riot Switcher: Alt selected, VALORANT chosen, the action bar shows 'Main → Alt · VALORANT'" width="88%">
+  <img src="docs/media/switch.png" alt="Switcher: Alt selected, VALORANT chosen, the action bar shows 'Main → Alt · VALORANT'" width="88%">
 </p>
 
 ## Features
@@ -104,7 +104,7 @@ A few things that were more interesting than they look:
 
 ## Install
 
-Download `Riot Switcher_x.y.z_x64-setup.exe` from the [latest release](https://github.com/rynzuki/riot-switcher/releases/latest).
+Download `Switcher_x.y.z_x64-setup.exe` from the [latest release](https://github.com/rynzuki/riot-switcher/releases/latest).
 It installs for the current user (no admin needed) and updates itself: when a new release is out, Switcher offers to
 install it on start. You can also check in Settings.
 
@@ -136,14 +136,14 @@ Back both up: without them, installed copies can't accept new updates.
 
 ## Disclaimer
 
-Riot Switcher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+Switcher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
 officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are
 trademarks or registered trademarks of Riot Games, Inc.
 
-Riot Switcher is an unofficial tool that works with the Riot Client's saved sign-in. Saved sessions stay on your PC.
+Switcher is an unofficial tool that works with the Riot Client's saved sign-in. Saved sessions stay on your PC.
 Don't use it to share accounts: Riot's Terms of Service forbid that. Use it at your own discretion.
 
 ## License
 
-[GPL-3.0](LICENSE). You can use, change and share Riot Switcher freely. If you share a modified version, it has to stay open
+[GPL-3.0](LICENSE). You can use, change and share Switcher freely. If you share a modified version, it has to stay open
 source under the same license.

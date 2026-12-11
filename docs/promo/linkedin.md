@@ -8,7 +8,7 @@ LinkedIn to show the post to more people; links in the body get less reach.
 I built a small Windows app that solved an annoyance I had every day: switching between Riot Games accounts.
 
 If you play League of Legends or VALORANT on more than one account, switching means signing out, typing a password,
-waiting for the launcher, and clicking through to the game. Riot Switcher makes it one click: pick the account, pick
+waiting for the launcher, and clicking through to the game. Switcher makes it one click: pick the account, pick
 the game, press Enter.
 
 It never stores a password. It keeps each account's own "Stay signed in" session on your PC and swaps the right one in
@@ -37,7 +37,7 @@ Code and download: https://github.com/rynzuki/riot-switcher
 
 ## Shorter version
 
-Shipped a side project: Riot Switcher, a Windows app that switches between Riot Games accounts and launches League,
+Shipped a side project: Switcher, a Windows app that switches between Riot Games accounts and launches League,
 VALORANT or TFT in one click, without ever storing a password.
 
 Under the hood: Rust + Tauri 2 + Svelte 5, crash-safe atomic file swaps, the launcher's local API for direct game

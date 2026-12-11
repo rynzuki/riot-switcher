@@ -12,7 +12,7 @@
 <header data-tauri-drag-region class="bg-sidebar flex h-9 shrink-0 items-center justify-between border-b">
 	<div class="pointer-events-none flex items-center gap-2 pl-3.5">
 		<img src={logo} alt="" class="size-4" />
-		<span class="text-muted-foreground text-[13px] font-medium">Riot Switcher</span>
+		<span class="text-muted-foreground text-[13px] font-medium">Switcher</span>
 	</div>
 	<div class="flex h-full">
 		<button class="{btn} hover:bg-accent hover:text-foreground" aria-label="Minimize" onclick={() => win.minimize()}>

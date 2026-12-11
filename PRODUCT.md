@@ -36,7 +36,7 @@ Used alongside the Riot Client and the games themselves. A switch closes the Rio
 
 ## Brand Commitments
 
-- Name: "Riot Switcher" (title bar shows "Switcher").
+- Name: "Switcher". Riot's fan-project rules forbid its trademarks in the name, so "Riot" is used only to describe what it works with.
 - Dark mode only (confirmed by user).
 - Not affiliated with Riot Games; must not imitate Riot's own branding.
 
