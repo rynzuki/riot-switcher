@@ -1,4 +1,5 @@
-const HUES = ["#ef4444", "#3b82f6", "#22c55e", "#a855f7", "#f59e0b", "#06b6d4", "#ec4899", "#84cc16"];
+// Light enough to read as text on a 15% tint of themselves. No red (the accent) and no purple.
+const HUES = ["#5fd3c4", "#8ea2ff", "#f5c46a", "#f08dc4", "#6cc5f0", "#a3d977", "#f29a6b", "#c9b6a0"];
 
 /** Stable avatar colour per account. */
 export function accountColor(puuid: string): string {

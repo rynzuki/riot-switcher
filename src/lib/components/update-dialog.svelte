@@ -26,9 +26,9 @@
 				<Dialog.Description>Switcher closes and reopens by itself when it's done.</Dialog.Description>
 			</Dialog.Header>
 			<div class="grid gap-2.5">
-				<Progress value={pct} class="h-2" />
+				<Progress value={pct} class="h-1.5" />
 				<div class="flex justify-between text-xs">
-					<span class="text-muted-foreground">
+					<span class="text-muted-foreground text-[13px]">
 						{#if p.total && p.done >= p.total}
 							Installing…
 						{:else if p.total}
@@ -37,7 +37,7 @@
 							Starting download…
 						{/if}
 					</span>
-					<span class="font-semibold">{pct}%</span>
+					<span class="text-[13px] font-semibold tabular-nums">{pct}%</span>
 				</div>
 			</div>
 		{:else}
@@ -49,16 +49,16 @@
 			</Dialog.Header>
 			<div class="grid gap-4">
 				<div class="flex items-center gap-2 font-mono text-xs font-semibold">
-					<span class="bg-secondary text-muted-foreground rounded-md px-2.5 py-1">{updater.version}</span>
+					<span class="bg-secondary text-muted-foreground rounded px-2 py-0.5 font-medium">{updater.version}</span>
 					<ArrowRightIcon class="text-muted-foreground size-3.5" />
-					<span class="text-primary rounded-md bg-red-500/15 px-2.5 py-1">{u?.version}</span>
+					<span class="bg-secondary rounded px-2 py-0.5">{u?.version}</span>
 				</div>
 				{#if updater.notes.length}
-					<div class="bg-accent grid max-h-56 gap-2.5 overflow-y-auto rounded-lg p-4">
-						<p class="text-muted-foreground text-[11px] font-semibold tracking-wide">WHAT'S NEW</p>
+					<div class="grid max-h-56 gap-2.5 overflow-y-auto">
+						<h3 class="text-[13px] font-semibold">What's new</h3>
 						{#each updater.notes as note, i (i)}
-							<div class="flex gap-2.5 text-[13px] leading-normal">
-								<span class="bg-primary mt-2 size-1.5 shrink-0 rounded-full"></span>
+							<div class="text-muted-foreground flex gap-2.5 text-[13px] leading-normal">
+								<span class="bg-faint-foreground mt-2 size-[5px] shrink-0 rounded-full"></span>
 								<span>{note}</span>
 							</div>
 						{/each}

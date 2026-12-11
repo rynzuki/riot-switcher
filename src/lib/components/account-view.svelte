@@ -4,7 +4,6 @@
 	import { GAMES, gameInfo } from "$lib/games";
 	import { timeAgo } from "$lib/format";
 	import { Button } from "$lib/components/ui/button/index.js";
-	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { Switch } from "$lib/components/ui/switch/index.js";
 	import AccountAvatar from "./account-avatar.svelte";
 	import GameCard from "./game-card.svelte";
@@ -23,6 +22,7 @@
 	const game = $derived(gameInfo(app.game)!);
 	const fromLabel = $derived(app.currentAccount?.label ?? app.current?.riotId ?? null);
 	const noClient = $derived(app.snap !== null && !app.snap.clientPath);
+	const blocked = $derived(acc.expired || noClient);
 	const explainer = $derived.by(() => {
 		if (noClient) return "The Riot Client isn't installed, or isn't where Riot's install list says it is.";
 		if (acc.expired) return `Sign in to ${acc.label} again before you can switch to it.`;
@@ -30,106 +30,116 @@
 		if (fromLabel) return `Closes the Riot Client, saves ${fromLabel}'s session, signs in as ${acc.label} and starts ${game.name}.`;
 		return `Signs in as ${acc.label} and starts ${game.name}.`;
 	});
+	const status = $derived(
+		app.run && !app.run.same
+			? { dot: "bg-muted-foreground", text: "Signing in…", strong: true }
+			: acc.expired
+				? { dot: "bg-warning", text: "Session expired", warn: true }
+				: signedIn
+					? { dot: "bg-success", text: "Signed in now" }
+					: { dot: "bg-faint-foreground", text: "Not signed in" }
+	);
 
 	function play(withGame: boolean) {
 		app.perform({ kind: "switch", puuid: acc.puuid, game: withGame ? app.game : null });
 	}
+
 </script>
 
-<section class="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-10 pt-6 pb-5">
-	<header class="flex items-center gap-5">
-		<AccountAvatar puuid={acc.puuid} label={acc.label} class="size-18 text-2xl" />
-		<div class="min-w-0 flex-1">
-			<div class="flex items-baseline gap-2.5">
-				<h1 class="truncate text-[28px] leading-tight font-semibold tracking-tight">{acc.label}</h1>
-				{#if acc.riotId !== acc.label}<span class="text-muted-foreground truncate text-[15px]">{acc.riotId}</span>{/if}
-			</div>
-			<div class="mt-1.5 flex gap-1.5">
-				{#if acc.expired}
-					<Badge variant="destructive">Session expired</Badge>
-				{:else if signedIn}
-					<Badge variant="outline"><span class="bg-success size-1.5 rounded-full"></span>Signed in now</Badge>
-				{:else}
-					<Badge variant="outline">Not signed in</Badge>
-				{/if}
-				<Badge variant="secondary">Session saved {timeAgo(acc.savedAt)}</Badge>
-			</div>
-		</div>
-		<div class="flex gap-2">
-			<Button variant="outline" size="icon" title="Rename" disabled={app.busy} onclick={() => (app.renaming = acc)}>
-				<PencilIcon />
-			</Button>
-			<Button variant="outline" size="icon" title="Remove" disabled={app.busy} onclick={() => (app.removing = acc)}>
-				<Trash2Icon />
-			</Button>
-		</div>
-	</header>
-
-	{#if acc.expired}
-		<div class="border-warning/35 bg-warning/8 flex items-center gap-3.5 rounded-xl border px-4 py-3.5">
-			<TriangleAlertIcon class="text-warning size-5 shrink-0" />
+<section class="flex min-w-0 flex-1 flex-col">
+	<div class="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-6">
+		<header class="flex items-center gap-4">
+			<AccountAvatar puuid={acc.puuid} label={acc.label} class="size-14 text-xl" />
 			<div class="min-w-0 flex-1">
-				<p class="text-sm font-semibold">Riot signed this account out</p>
-				<p class="text-muted-foreground text-xs">
-					Usually after a password change, a sign-out on another device or a long break. Sign in once and the saved
-					session works again.
+				<div class="flex items-baseline gap-2.5">
+					<h1 class="truncate text-2xl leading-tight font-semibold">{acc.label}</h1>
+					{#if acc.riotId !== acc.label}<span class="text-muted-foreground truncate text-sm">{acc.riotId}</span>{/if}
+				</div>
+				<p class="text-muted-foreground mt-1 flex items-center gap-2 text-[13px]">
+					<span class="size-[7px] rounded-full {status.dot}"></span>
+					<span class={status.warn ? "text-warning" : status.strong ? "text-foreground" : ""}>{status.text}</span>
+					<span class="text-faint-foreground">·</span>
+					<span>Session saved {timeAgo(acc.savedAt)}</span>
 				</p>
 			</div>
-			<Button variant="outline" disabled={app.busy} onclick={() => app.perform({ kind: "add", reauth: acc })}>
-				<LogInIcon /> Sign in again
-			</Button>
-		</div>
-	{/if}
+			<div class="flex gap-2 transition-opacity {app.busy ? 'opacity-60' : ''}">
+				<Button variant="outline" size="icon-sm" title="Rename" disabled={app.busy} onclick={() => (app.renaming = acc)}>
+					<PencilIcon class="text-muted-foreground" />
+				</Button>
+				<Button variant="outline" size="icon-sm" title="Remove" disabled={app.busy} onclick={() => (app.removing = acc)}>
+					<Trash2Icon class="text-muted-foreground" />
+				</Button>
+			</div>
+		</header>
 
-	<div class="flex flex-col gap-3.5">
-		<div>
-			<h2 class="text-base font-semibold">Launch into</h2>
-			<p class="text-muted-foreground text-[13px]">
-				The game starts right after the switch, skipping the Riot Client home screen.
-			</p>
-		</div>
-		<div class="flex gap-4">
-			{#each GAMES as g (g.id)}
-				<GameCard game={g} selected={app.game === g.id} disabled={app.busy} onclick={() => app.pickGame(g.id)} />
-			{/each}
-		</div>
-	</div>
+		{#if acc.expired}
+			<div class="border-warning/25 bg-warning/6 flex items-center gap-3.5 rounded-[10px] border p-4">
+				<TriangleAlertIcon class="text-warning size-5 shrink-0" />
+				<div class="min-w-0 flex-1">
+					<p class="text-sm font-semibold">Riot signed this account out</p>
+					<p class="text-muted-foreground text-[13px] leading-relaxed">
+						Usually after a password change, a sign-out on another device or a long break. Sign in once and the saved
+						session works again.
+					</p>
+				</div>
+				<Button variant="outline" disabled={app.busy} onclick={() => app.perform({ kind: "add", reauth: acc })}>
+					<LogInIcon class="text-muted-foreground" /> Sign in again
+				</Button>
+			</div>
+		{/if}
 
-	<label class="flex cursor-pointer items-center gap-4 rounded-xl px-4 py-3.5 ring-1 ring-border">
-		<span class="flex-1">
-			<span class="block text-sm font-medium">Remember game for this account</span>
-			<span class="text-muted-foreground block text-xs">
-				{acc.label} always opens {acc.rememberGame && acc.game ? gameInfo(acc.game)?.name : game.name} unless you pick
-				another game.
+		<div class="flex flex-col gap-3 transition-opacity {app.busy ? 'opacity-60' : ''}">
+			<div>
+				<h2 class="text-base font-semibold">Launch into</h2>
+				<p class="text-muted-foreground mt-0.5 text-[13px]">
+					The game starts right after the switch, skipping the Riot Client home screen.
+				</p>
+			</div>
+			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2">
+				{#each GAMES as g (g.id)}
+					<GameCard game={g} selected={app.game === g.id} disabled={app.busy} onclick={() => app.pickGame(g.id)} />
+				{/each}
+			</div>
+		</div>
+
+		<label
+			class="flex cursor-pointer items-center gap-4 rounded-[10px] border px-4 py-3.5 transition-opacity
+				{app.busy ? 'opacity-60' : ''}"
+		>
+			<span class="flex-1">
+				<span class="block text-sm font-medium">Remember game for this account</span>
+				<span class="text-muted-foreground block text-[13px]">
+					{acc.label} always opens {acc.rememberGame && acc.game ? gameInfo(acc.game)?.name : game.name} unless you pick
+					another game.
+				</span>
 			</span>
-		</span>
-		<Switch checked={acc.rememberGame} disabled={app.busy} onCheckedChange={(v) => app.setRemember(v)} />
-	</label>
-
-	<div class="flex-1"></div>
+			<Switch checked={acc.rememberGame} disabled={app.busy} onCheckedChange={(v) => app.setRemember(v)} />
+		</label>
+	</div>
 
 	{#if app.run}
 		<SwitchProgress run={app.run} />
 	{:else}
-		<div class="bg-card flex items-center gap-4 rounded-xl py-4 pr-4 pl-5 ring-1 ring-border">
+		<footer class="bg-sidebar flex h-20 shrink-0 items-center gap-3 border-t pr-6 pl-8">
 			<div class="min-w-0 flex-1">
 				<p class="flex items-center gap-2 text-sm">
 					{#if fromLabel && !signedIn}
-						<span class="text-muted-foreground font-medium">{fromLabel}</span>
-						<ArrowRightIcon class="text-muted-foreground size-3.5" />
+						<span class="text-muted-foreground truncate font-medium">{fromLabel}</span>
+						<ArrowRightIcon class="text-faint-foreground size-3.5 shrink-0" />
 					{/if}
-					<span class="font-semibold">{acc.label}</span>
-					<span class="text-muted-foreground">· {game.name}</span>
+					<span class="truncate font-semibold">{acc.label}</span>
+					<span class="text-faint-foreground">·</span>
+					<span class="shrink-0 font-medium">{game.name}</span>
 				</p>
-				<p class="text-muted-foreground mt-0.5 text-xs">{explainer}</p>
+				<p class="text-muted-foreground mt-0.5 max-w-[340px] text-xs leading-snug text-balance">{explainer}</p>
 			</div>
-			<Button variant="ghost" size="lg" class="px-4" disabled={acc.expired || noClient} onclick={() => play(false)}>
-				<MonitorIcon /> Riot Client only
+			<Button variant="outline" disabled={blocked} onclick={() => play(false)}>
+				<MonitorIcon class="text-muted-foreground" /> Riot Client only
 			</Button>
-			<Button size="lg" class="h-12 px-7 text-[15px] font-semibold" disabled={acc.expired || noClient} onclick={() => play(true)}>
-				<PlayIcon class="size-4.5" />
+			<Button size="lg" disabled={blocked} onclick={() => play(true)}>
+				<PlayIcon />
 				{signedIn ? "Play" : "Switch & play"}
 			</Button>
-		</div>
+		</footer>
 	{/if}
 </section>

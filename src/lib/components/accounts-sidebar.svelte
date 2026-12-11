@@ -2,37 +2,27 @@
 	import { app } from "$lib/app.svelte";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import AccountAvatar from "./account-avatar.svelte";
-	import UsersIcon from "@lucide/svelte/icons/users";
 	import UserPlusIcon from "@lucide/svelte/icons/user-plus";
 	import SettingsIcon from "@lucide/svelte/icons/settings";
-	import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
 	import ArrowDownToLineIcon from "@lucide/svelte/icons/arrow-down-to-line";
-	import SparklesIcon from "@lucide/svelte/icons/sparkles";
 	import { updater } from "$lib/updater.svelte";
-
-	const summary = $derived(
-		`${app.accounts.length} saved · ${app.current ? (app.currentAccount ? "1 signed in" : "unsaved sign-in") : "nobody signed in"}`
-	);
 </script>
 
-<aside class="bg-sidebar text-sidebar-foreground flex w-66 shrink-0 flex-col border-r">
-	<div class="flex items-center gap-2.5 p-4 pb-3">
-		<div class="bg-sidebar-accent grid size-8 place-items-center rounded-lg">
-			<UsersIcon class="size-4" />
-		</div>
-		<div class="min-w-0">
-			<p class="text-sm leading-tight font-semibold">Accounts</p>
-			<p class="text-muted-foreground truncate text-xs">{summary}</p>
-		</div>
+<aside class="bg-sidebar text-sidebar-foreground flex w-68 shrink-0 flex-col border-r px-3 pt-4 pb-3">
+	<div class="flex items-center justify-between px-2.5 pb-2 transition-opacity {app.busy ? 'opacity-60' : ''}">
+		<h2 class="text-[13px] font-semibold">Accounts</h2>
+		<span class="text-muted-foreground text-xs">{app.accounts.length} saved</span>
 	</div>
 
-	<p class="text-muted-foreground px-4 pt-3 pb-1.5 text-xs font-medium">Saved accounts</p>
-	<nav class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
+	<nav class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto transition-opacity {app.busy ? 'opacity-60' : ''}">
 		{#each app.accounts as acc (acc.puuid)}
 			{@const active = acc.puuid === app.selectedId}
+			{@const signedIn = acc.puuid === app.current?.puuid}
 			<button
-				class="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors disabled:opacity-60
-					{active ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50'}"
+				class="flex h-12 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors outline-none
+					focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset
+					{active ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/60'}"
+				aria-current={active ? "true" : undefined}
 				disabled={app.busy}
 				onclick={() => app.select(acc.puuid)}
 			>
@@ -42,34 +32,43 @@
 					{#if acc.riotId !== acc.label}<span class="text-muted-foreground block truncate text-xs">{acc.riotId}</span>{/if}
 				</span>
 				{#if acc.expired}
-					<TriangleAlertIcon class="text-warning size-3.5 shrink-0" aria-label="Session expired" />
-				{:else if acc.puuid === app.current?.puuid}
-					<span class="bg-success mr-1 size-2 shrink-0 rounded-full" title="Signed in now"></span>
+					<span class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
+						<span class="bg-warning size-[7px] rounded-full"></span>Expired
+					</span>
+				{:else if signedIn}
+					<span class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
+						<span class="bg-success size-[7px] rounded-full"></span>Signed in
+					</span>
 				{/if}
 			</button>
 		{/each}
 	</nav>
 
-	<div class="flex flex-col gap-1 border-t p-3">
-		{#if updater.update && !updater.progress}
-			<div class="bg-accent mb-1 grid gap-2.5 rounded-xl border p-3">
-				<div class="flex items-center gap-2.5">
-					<div class="grid size-7 place-items-center rounded-lg bg-red-500/15">
-						<ArrowDownToLineIcon class="text-primary size-3.5" />
-					</div>
-					<div class="min-w-0">
-						<p class="text-[13px] leading-tight font-semibold">Update available</p>
-						<p class="text-muted-foreground text-xs">Version {updater.update.version}</p>
-					</div>
-				</div>
-				<Button class="w-full" onclick={() => (updater.open = true)}><SparklesIcon /> See what's new</Button>
+	{#if updater.update && !updater.progress}
+		<div class="bg-card mb-2 flex items-center gap-2.5 rounded-[10px] border border-input p-3">
+			<div class="bg-accent grid size-[30px] shrink-0 place-items-center rounded-lg">
+				<ArrowDownToLineIcon class="size-4" />
 			</div>
-		{/if}
-		<Button variant="outline" class="w-full" disabled={app.busy} onclick={() => app.perform({ kind: "add", reauth: null })}>
-			<UserPlusIcon /> Add account
+			<div class="min-w-0">
+				<p class="text-[13px] leading-tight font-semibold">Update available</p>
+				<p class="text-muted-foreground text-xs">Version {updater.update.version}</p>
+				<button
+					class="text-muted-foreground hover:text-foreground mt-0.5 rounded-sm text-[13px] font-medium underline underline-offset-3
+						outline-none focus-visible:ring-ring focus-visible:ring-2"
+					onclick={() => (updater.open = true)}
+				>
+					See what's new
+				</button>
+			</div>
+		</div>
+	{/if}
+
+	<div class="flex flex-col gap-0.5 border-t pt-2 transition-opacity {app.busy ? 'opacity-60' : ''}">
+		<Button variant="ghost" class="w-full justify-start" disabled={app.busy} onclick={() => app.perform({ kind: "add", reauth: null })}>
+			<UserPlusIcon class="text-muted-foreground" /> Add account
 		</Button>
-		<Button variant="ghost" class="w-full" onclick={() => (app.settingsOpen = true)}>
-			<SettingsIcon /> Settings
+		<Button variant="ghost" class="w-full justify-start" onclick={() => (app.settingsOpen = true)}>
+			<SettingsIcon class="text-muted-foreground" /> Settings
 		</Button>
 	</div>
 </aside>

@@ -1,34 +1,37 @@
 <script lang="ts">
 	import type { GameInfo } from "$lib/games";
-	import CheckIcon from "@lucide/svelte/icons/check";
 
-	let { game, selected, disabled, onclick }: { game: GameInfo; selected: boolean; disabled: boolean; onclick: () => void } =
-		$props();
+	let {
+		game,
+		selected,
+		disabled,
+		onclick,
+	}: { game: GameInfo; selected: boolean; disabled: boolean; onclick: () => void } = $props();
 	const Icon = $derived(game.icon);
 </script>
 
 <button
-	class="bg-card group relative flex flex-1 flex-col overflow-hidden rounded-xl text-left outline-none transition-all
-		focus-visible:ring-ring/50 focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50
-		{selected ? 'ring-primary ring-2' : 'ring-border ring-1 hover:ring-foreground/25'}"
+	type="button"
+	role="radio"
+	aria-checked={selected}
+	class="bg-card flex h-15 w-full items-center gap-3 rounded-[10px] border px-3.5 text-left transition-colors outline-none
+		focus-visible:ring-ring focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2
+		disabled:pointer-events-none
+		{selected ? 'border-primary shadow-[inset_0_0_0_0.5px_var(--primary)]' : 'hover:bg-accent border-border'}"
 	{disabled}
 	{onclick}
-	aria-pressed={selected}
 >
-	<div class="relative h-26 w-full overflow-hidden" style="background: linear-gradient(160deg, {game.from}, {game.to})">
-		<div
-			class="absolute -top-12 -right-10 size-44 rounded-full transition-transform duration-500 group-hover:scale-125"
-			style="background: radial-gradient(circle, {game.accent}55, {game.accent}00 70%)"
-		></div>
-		<Icon class="absolute bottom-4 left-5 size-10" style="color: {game.accent}" strokeWidth={1.75} />
-		{#if selected}
-			<span class="bg-primary text-primary-foreground absolute top-3 right-3 grid size-6 place-items-center rounded-full">
-				<CheckIcon class="size-3.5" strokeWidth={3} />
-			</span>
-		{/if}
-	</div>
-	<div class="px-4 pt-3 pb-3.5">
-		<p class="text-sm font-semibold">{game.name}</p>
-		<p class="text-muted-foreground text-xs">{game.sub}</p>
-	</div>
+	<span class="grid size-10 shrink-0 place-items-center rounded-lg" style="background: {game.accent}26">
+		<Icon class="size-5" style="color: {game.accent}" />
+	</span>
+	<span class="min-w-0 flex-1">
+		<span class="block text-sm font-semibold">{game.name}</span>
+		<span class="text-muted-foreground block truncate text-xs">{game.sub}</span>
+	</span>
+	<span
+		class="grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]
+			{selected ? 'border-primary' : 'border-input'}"
+	>
+		{#if selected}<span class="bg-primary size-2 rounded-full"></span>{/if}
+	</span>
 </button>

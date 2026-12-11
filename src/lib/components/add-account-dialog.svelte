@@ -76,7 +76,7 @@
 		{#if phase === "not-remembered"}
 			<div class="border-warning/35 bg-warning/8 flex gap-3 rounded-lg border p-3">
 				<TriangleAlertIcon class="text-warning mt-0.5 size-4 shrink-0" />
-				<p class="text-xs">
+				<p class="text-[13px]">
 					<span class="font-semibold">“Stay signed in” wasn't ticked.</span>
 					<span class="text-muted-foreground">
 						Sign out in the Riot Client and sign in again with it ticked, otherwise there's nothing to save.
@@ -85,19 +85,19 @@
 			</div>
 		{/if}
 
-		<div class="divide-y rounded-lg ring-1 ring-border">
+		<div class="bg-background divide-y overflow-hidden rounded-[10px] border border-input">
 			{#each steps as s, i (i)}
 				{@const active = i === 2}
-				<div class="flex gap-3 px-3.5 py-3 {active ? 'bg-accent' : ''}">
+				<div class="flex items-center gap-3 px-3.5 py-3 {active ? 'bg-accent' : ''}">
 					<span
-						class="grid size-5.5 shrink-0 place-items-center rounded-full text-[11px] font-semibold
-							{active ? 'bg-primary text-primary-foreground' : 'bg-secondary'}"
+						class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold
+							{active ? '' : 'bg-secondary'}"
 					>
-						{#if active}<LoaderCircleIcon class="size-3.5 animate-spin" />{:else}{i + 1}{/if}
+						{#if active}<LoaderCircleIcon class="size-4.5 animate-spin" />{:else}{i + 1}{/if}
 					</span>
 					<div>
-						<p class="text-[13px] font-semibold">{s.title}</p>
-						<p class="text-muted-foreground text-xs">{s.desc}</p>
+						<p class="text-sm {active ? 'font-semibold' : 'font-medium'}">{s.title}</p>
+						<p class="text-muted-foreground text-[13px]">{s.desc}</p>
 					</div>
 				</div>
 			{/each}
@@ -109,7 +109,7 @@
 		</div>
 
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => api.openRiotClient()}><RotateCcwIcon /> Reopen Riot Client</Button>
+			<Button variant="ghost" onclick={() => api.openRiotClient()}><RotateCcwIcon class="text-muted-foreground" /> Reopen Riot Client</Button>
 			<Button variant="outline" onclick={() => (app.adding = null)}>Cancel</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

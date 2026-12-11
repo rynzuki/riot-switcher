@@ -22,37 +22,37 @@
 	const title = $derived(finished ? (run.same ? start : `Signed in as ${run.toLabel}`) : run.same ? `${start}…` : `Switching to ${run.toLabel}…`);
 </script>
 
-<div class="bg-card flex flex-col gap-3.5 rounded-xl px-5 py-4.5 ring-1 ring-border">
+<footer class="bg-sidebar flex shrink-0 flex-col gap-3.5 border-t pt-4.5 pr-6 pb-5 pl-8" aria-live="polite">
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-2.5">
 			{#if finished}
 				<CircleCheckIcon class="text-success size-4.5" />
 			{:else}
-				<LoaderCircleIcon class="text-primary size-4.5 animate-spin" />
+				<LoaderCircleIcon class="text-accent-text size-4.5 animate-spin" />
 			{/if}
 			<p class="text-[15px] font-semibold">{title}</p>
 		</div>
-		<p class="text-muted-foreground text-xs">
+		<p class="text-muted-foreground text-[13px]">
 			{finished ? "Done" : `Step ${Math.min(doneCount + 1, steps.length)} of ${steps.length}`}
 		</p>
 	</div>
-	<Progress value={finished ? 100 : ((doneCount + 0.5) / steps.length) * 100} />
+	<Progress class="h-1" value={finished ? 100 : ((doneCount + 0.5) / steps.length) * 100} />
 	<div class="flex gap-2">
 		{#each steps as s (s.id)}
 			{@const state = finished || s.id < run.step ? "done" : s.id === run.step ? "active" : "todo"}
 			<div
-				class="flex flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-[13px]
+				class="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-[13px]
 					{state === 'active' ? 'bg-accent font-semibold' : ''} {state === 'todo' ? 'text-muted-foreground' : ''}"
 			>
 				{#if state === "done"}
 					<CircleCheckIcon class="text-success size-4 shrink-0" />
 				{:else if state === "active"}
-					<LoaderCircleIcon class="text-primary size-4 shrink-0 animate-spin" />
+					<LoaderCircleIcon class="text-accent-text size-4 shrink-0 animate-spin" />
 				{:else}
-					<CircleIcon class="size-4 shrink-0" />
+					<CircleIcon class="text-faint-foreground size-4 shrink-0" />
 				{/if}
 				<span class="truncate">{s.label}</span>
 			</div>
 		{/each}
 	</div>
-</div>
+</footer>

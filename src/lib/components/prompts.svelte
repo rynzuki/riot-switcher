@@ -22,12 +22,13 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		{#if cur}
-			<div class="bg-accent flex items-center gap-3 rounded-lg p-3">
+			<div class="bg-background flex items-center gap-3 rounded-[10px] border border-input px-3.5 py-3">
 				<AccountAvatar puuid={cur.puuid} label={cur.riotId} />
 				<div class="flex-1">
 					<p class="text-sm font-semibold">{cur.riotId}</p>
-					<p class="text-muted-foreground text-xs">Signed in now · not saved</p>
+					<p class="text-muted-foreground text-[13px]">Signed in now · not saved</p>
 				</div>
+				<span class="bg-secondary rounded px-2 py-0.5 text-xs font-medium">New</span>
 			</div>
 		{/if}
 		<AlertDialog.Footer>

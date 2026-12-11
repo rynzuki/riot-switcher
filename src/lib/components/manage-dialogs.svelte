@@ -12,7 +12,6 @@
 	import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
 	import ArrowDownToLineIcon from "@lucide/svelte/icons/arrow-down-to-line";
 	import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
-	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { timeAgo } from "$lib/format";
 	import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
 	import { updater } from "$lib/updater.svelte";
@@ -79,60 +78,59 @@
 </AlertDialog.Root>
 
 <Dialog.Root open={app.settingsOpen} onOpenChange={(o) => (app.settingsOpen = o)}>
-	<Dialog.Content class="sm:max-w-[500px]">
+	<Dialog.Content class="gap-4 sm:max-w-[520px]">
 		<Dialog.Header>
 			<Dialog.Title>Settings</Dialog.Title>
 		</Dialog.Header>
-		<label class="flex cursor-pointer items-center gap-4 rounded-lg border px-4 py-3">
-			<span class="flex-1">
-				<span class="block text-sm font-medium">Keep Switcher open after launch</span>
-				<span class="text-muted-foreground block text-xs">Otherwise it minimizes once the game starts.</span>
-			</span>
-			<Switch checked={app.snap?.settings.keepOpen ?? false} onCheckedChange={(v) => app.setKeepOpen(v)} />
-		</label>
-		<div class="flex items-center gap-4 rounded-lg border px-4 py-3">
-			<div class="grid size-8 shrink-0 place-items-center rounded-lg {updater.update ? 'bg-red-500/15' : 'bg-success/12'}">
+		<div class="bg-background divide-y rounded-[10px] border border-input">
+			<label class="flex cursor-pointer items-center gap-4 px-4 py-3.5">
+				<span class="flex-1">
+					<span class="block text-sm font-medium">Keep Switcher open after launch</span>
+					<span class="text-muted-foreground block text-[13px]">Otherwise it minimizes once the game starts.</span>
+				</span>
+				<Switch checked={app.snap?.settings.keepOpen ?? false} onCheckedChange={(v) => app.setKeepOpen(v)} />
+			</label>
+			<div class="flex items-center gap-4 px-4 py-3.5">
+				<div class="min-w-0 flex-1">
+					<div class="flex items-center gap-2">
+						<p class="text-sm font-medium">Switcher {updater.version}</p>
+						{#if updater.update}
+							<span class="flex items-center gap-1 text-xs font-medium">
+								<ArrowDownToLineIcon class="size-3.5" />{updater.update.version} available
+							</span>
+						{:else if updater.checkedAt}
+							<span class="text-success flex items-center gap-1 text-xs font-medium">
+								<CircleCheckIcon class="size-3.5" />Up to date
+							</span>
+						{/if}
+					</div>
+					<p class="text-muted-foreground truncate text-[13px]">
+						{updater.checkedAt ? `Checked ${timeAgo(updater.checkedAt)}` : "Not checked yet"} · updates come from GitHub
+					</p>
+				</div>
 				{#if updater.update}
-					<ArrowDownToLineIcon class="text-primary size-4" />
+					<Button onclick={() => (updater.open = true)}>View</Button>
 				{:else}
-					<CircleCheckIcon class="text-success size-4" />
+					<Button variant="outline" disabled={updater.checking} onclick={() => updater.check()}>
+						<RefreshCwIcon class="text-muted-foreground {updater.checking ? 'animate-spin' : ''}" /> Check
+					</Button>
 				{/if}
 			</div>
-			<div class="min-w-0 flex-1">
-				<div class="flex items-center gap-2">
-					<p class="text-sm font-medium">Switcher {updater.version}</p>
-					{#if updater.update}
-						<Badge>{updater.update.version} available</Badge>
-					{:else if updater.checkedAt}
-						<Badge variant="secondary">Up to date</Badge>
-					{/if}
+			<div class="px-4 py-3.5">
+				<p class="text-sm font-medium">Riot Client</p>
+				<p class="text-muted-foreground font-mono text-xs break-all">{app.snap?.clientPath ?? "Not found"}</p>
+			</div>
+			<div class="flex items-center gap-4 px-4 py-3.5">
+				<div class="min-w-0 flex-1">
+					<p class="text-sm font-medium">Saved sessions</p>
+					<p class="text-muted-foreground font-mono text-xs break-all">{app.snap?.profilesDir}</p>
 				</div>
-				<p class="text-muted-foreground truncate text-xs">
-					{updater.checkedAt ? `Checked ${timeAgo(updater.checkedAt)}` : "Not checked yet"} · updates come from GitHub
-				</p>
+				<Button variant="outline" onclick={() => api.openFolder()}><FolderOpenIcon class="text-muted-foreground" /> Open</Button>
 			</div>
-			{#if updater.update}
-				<Button onclick={() => (updater.open = true)}>View</Button>
-			{:else}
-				<Button variant="outline" disabled={updater.checking} onclick={() => updater.check()}>
-					<RefreshCwIcon class={updater.checking ? "animate-spin" : ""} /> Check
-				</Button>
-			{/if}
 		</div>
-		<div class="rounded-lg border px-4 py-3">
-			<p class="text-sm font-medium">Riot Client</p>
-			<p class="text-muted-foreground font-mono text-[11px] break-all">{app.snap?.clientPath ?? "Not found"}</p>
-		</div>
-		<div class="flex items-center gap-4 rounded-lg border px-4 py-3">
-			<div class="min-w-0 flex-1">
-				<p class="text-sm font-medium">Saved sessions</p>
-				<p class="text-muted-foreground font-mono text-[11px] break-all">{app.snap?.profilesDir}</p>
-			</div>
-			<Button variant="outline" onclick={() => api.openFolder()}><FolderOpenIcon /> Open</Button>
-		</div>
-		<div class="bg-accent flex gap-3 rounded-lg p-3">
+		<div class="flex gap-2.5 px-1">
 			<ShieldCheckIcon class="text-success mt-0.5 size-4 shrink-0" />
-			<p class="text-muted-foreground text-xs">
+			<p class="text-muted-foreground text-[13px] leading-relaxed">
 				Switcher never stores passwords, only the Riot Client's “Stay signed in” session. Those files work like a
 				password though, so don't share the folder. Avoid the Riot Client's “Sign out” button: it cancels the saved
 				session. Use <span class="text-foreground">Add account</span> instead.
