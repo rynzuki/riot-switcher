@@ -29,9 +29,17 @@ Used alongside the Riot Client and the games themselves. A switch closes the Rio
 - Saved accounts: Riot ID, editable label, saved-at and last-used times, an optional remembered game, and an expired-session flag.
 - Add account: signs in through the Riot Client with "Stay signed in", then saves the session.
 - Switch & play, or switch to the Riot Client only; prompt to save an unsaved signed-in account before switching.
+- Keyboard flow: type to filter accounts, ArrowUp/Down to move, Ctrl+1..9 to pick the nth visible account, Enter to play, Escape to clear.
+- Launch outcome: after a switch the progress panel and toasts report signed in, game starting, wrong account (Riot signed in someone else) or not confirmed within 2 minutes.
+- The Riot Client is asked to quit through its local API before anything is force-closed.
+- Remove keeps an account in Recently removed for 7 days (Undo toast, Restore or Delete now in Settings); Delete permanently skips that.
+- Interrupted switches are settled at the next start from the live state; a banner (Finish switch, Back to the previous account, Dismiss) appears only when the user has to choose.
+- When another program holds a file in the session folder, errors name it.
+- A second launch focuses the running window.
 - Session expiry: the account must be signed in again.
+- A compatibility warning appears only after repeated signs that a Riot Client update changed the session format.
 - Auto-updates from GitHub releases: an update card, a what's-new dialog, an installing state and an update row in Settings.
-- Settings include keeping the app open after launch and opening the profiles folder.
+- Settings include keeping the app open after launch, opening the profiles folder, Recently removed, and a Diagnostics row that copies a scrubbed local report to the clipboard. Nothing is uploaded.
 - Games: `league`, `valorant`, `tft`.
 
 ## Brand Commitments

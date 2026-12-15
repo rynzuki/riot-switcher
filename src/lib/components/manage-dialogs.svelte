@@ -1,7 +1,7 @@
-<!-- Rename, remove and settings. -->
+<!-- Rename, remove, restore conflicts and settings. -->
 <script lang="ts">
 	import { app } from "$lib/app.svelte";
-	import { api } from "$lib/api";
+	import { api, type Trashed } from "$lib/api";
 	import * as Dialog from "$lib/components/ui/dialog/index.js";
 	import * as AlertDialog from "$lib/components/ui/alert-dialog/index.js";
 	import { Button } from "$lib/components/ui/button/index.js";
@@ -14,6 +14,9 @@
 	import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
 	import { timeAgo } from "$lib/format";
 	import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+	import ClipboardCopyIcon from "@lucide/svelte/icons/clipboard-copy";
+	import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
+	import AccountAvatar from "./account-avatar.svelte";
 	import { updater } from "$lib/updater.svelte";
 	import { onMount } from "svelte";
 	import { getVersion } from "@tauri-apps/api/app";
@@ -23,9 +26,20 @@
 	});
 
 	let label = $state("");
+	/** A Recently removed entry waiting for "Delete now" to be confirmed. */
+	let purging = $state<Trashed | null>(null);
 	$effect(() => {
 		if (app.renaming) label = app.renaming.label;
 	});
+
+	const trash = $derived([...(app.snap?.trash ?? [])].sort((a, b) => b.removedAt - a.removedAt));
+	const conflictWhen = $derived(app.restoreConflict ? timeAgo(app.restoreConflict.trashed.removedAt) : "");
+
+	async function removeAccount(permanent: boolean) {
+		const acc = app.removing;
+		app.removing = null;
+		if (acc) await app.remove(acc, permanent);
+	}
 
 	async function saveRename(e: SubmitEvent) {
 		e.preventDefault();
@@ -58,27 +72,58 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Remove {app.removing?.label}?</AlertDialog.Title>
 			<AlertDialog.Description>
-				Switcher deletes its saved session for {app.removing?.riotId}. The Riot account itself isn't touched, and you can
-				add it again by signing in.
+				Its saved session for {app.removing?.riotId} is kept in Recently removed for 7 days, then deleted. The Riot
+				account itself isn't touched.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<Button variant="outline" onclick={() => (app.removing = null)}>Cancel</Button>
+			<Button variant="ghost" onclick={() => (app.removing = null)}>Cancel</Button>
+			<Button variant="destructive" onclick={() => removeAccount(true)}>Delete permanently</Button>
+			<Button onclick={() => removeAccount(false)}>Remove</Button>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root open={purging !== null} onOpenChange={(o) => !o && (purging = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Delete {purging?.label} now?</AlertDialog.Title>
+			<AlertDialog.Description>
+				Its saved session is deleted for good. You'll have to sign in to {purging?.riotId} again to add it back.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<Button variant="ghost" onclick={() => (purging = null)}>Cancel</Button>
 			<Button
 				variant="destructive"
-				onclick={async () => {
-					if (app.removing) await app.remove(app.removing);
-					app.removing = null;
-				}}
+				onclick={() => {
+					const t = purging;
+					purging = null;
+					if (t) app.deleteTrashed(t);
+				}}>Delete</Button
 			>
-				Remove
-			</Button>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root open={app.restoreConflict !== null} onOpenChange={(o) => !o && (app.restoreConflict = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Replace the current copy?</AlertDialog.Title>
+			<AlertDialog.Description>
+				{app.restoreConflict?.message}
+				The saved copy moves to Recently removed and the one removed {conflictWhen} takes its place.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<Button variant="ghost" onclick={() => (app.restoreConflict = null)}>Keep current</Button>
+			<Button onclick={() => app.restoreConflict && app.restore(app.restoreConflict.trashed, true)}>Replace</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
 
 <Dialog.Root open={app.settingsOpen} onOpenChange={(o) => (app.settingsOpen = o)}>
-	<Dialog.Content class="gap-4 sm:max-w-[520px]">
+	<Dialog.Content class="max-h-[calc(100%_-_2rem)] gap-4 overflow-y-auto sm:max-w-[520px]">
 		<Dialog.Header>
 			<Dialog.Title>Settings</Dialog.Title>
 		</Dialog.Header>
@@ -126,6 +171,42 @@
 					<p class="text-muted-foreground font-mono text-xs break-all">{app.snap?.profilesDir}</p>
 				</div>
 				<Button variant="outline" onclick={() => api.openFolder()}><FolderOpenIcon class="text-muted-foreground" /> Open</Button>
+			</div>
+			{#if trash.length > 0}
+				<div class="px-4 py-3.5">
+					<p class="text-sm font-medium">Recently removed</p>
+					<p class="text-muted-foreground text-[13px]">Kept for 7 days after removal, then deleted.</p>
+					<ul class="-mx-1.5 mt-2 flex max-h-[168px] flex-col gap-0.5 overflow-y-auto">
+						{#each trash as t (t.id)}
+							<li class="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
+								<AccountAvatar puuid={t.puuid} label={t.label} />
+								<div class="min-w-0 flex-1">
+									<p class="truncate text-sm font-medium">{t.label}</p>
+									<p class="text-muted-foreground truncate text-xs">
+										{#if t.riotId !== t.label}{t.riotId} · {/if}Removed {timeAgo(t.removedAt)}
+									</p>
+								</div>
+								<Button variant="outline" size="sm" disabled={app.busy} onclick={() => app.restore(t)}>
+									<RotateCcwIcon class="text-muted-foreground" /> Restore
+								</Button>
+								<Button variant="ghost" size="sm" class="text-muted-foreground" disabled={app.busy} onclick={() => (purging = t)}>
+									Delete now
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			<div class="flex items-center gap-4 px-4 py-3.5">
+				<div class="min-w-0 flex-1">
+					<p class="text-sm font-medium">Diagnostics</p>
+					<p class="text-muted-foreground text-[13px]">
+						A report for bug reports. Riot IDs, account IDs and your user folder are removed.
+					</p>
+				</div>
+				<Button variant="outline" disabled={app.reporting} onclick={() => app.copyReport()}>
+					<ClipboardCopyIcon class="text-muted-foreground" /> Copy report
+				</Button>
 			</div>
 		</div>
 		<div class="flex gap-2.5 px-1">

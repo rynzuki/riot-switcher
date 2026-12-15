@@ -52,14 +52,14 @@ pub fn client_path() -> Option<PathBuf> {
     let installs =
         PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
             .join(r"Riot Games\RiotClientInstalls.json");
-    if let Ok(text) = std::fs::read_to_string(installs) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
-            for key in ["rc_default", "rc_live"] {
-                if let Some(p) = json.get(key).and_then(|v| v.as_str()).map(PathBuf::from) {
-                    if p.exists() {
-                        return Some(p);
-                    }
-                }
+    if let Ok(text) = std::fs::read_to_string(installs)
+        && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text)
+    {
+        for key in ["rc_default", "rc_live"] {
+            if let Some(p) = json.get(key).and_then(|v| v.as_str()).map(PathBuf::from)
+                && p.exists()
+            {
+                return Some(p);
             }
         }
     }
@@ -92,17 +92,50 @@ pub fn running_game() -> Option<&'static str> {
     })
 }
 
-/// Force-closes every Riot process and waits until they're gone so their
-/// file handles on the session folder are released.
+fn client_running() -> bool {
+    processes().is_ok_and(|s| {
+        s.processes()
+            .values()
+            .any(|p| p.name().eq_ignore_ascii_case("RiotClientServices.exe"))
+    })
+}
+
+/// Closes every Riot process and waits until they're gone so their file
+/// handles on the session folder are released.
+///
+/// The client is first asked to quit through its local API, which lets it
+/// write its own files cleanly; anything still running after that (or when the
+/// client doesn't take the request) is force-closed as before. The polite
+/// attempt never turns into an error of its own.
 pub fn stop_all() -> Result<(), String> {
+    if !processes()?.processes().values().any(|p| is_riot(p.name())) {
+        return Ok(());
+    }
+    let started = Instant::now();
+    match local_api::quit() {
+        Some(path) => {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while client_running() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(250));
+            }
+            log::info!(
+                "Riot Client accepted {path}; {} after {} ms",
+                if client_running() {
+                    "still running"
+                } else {
+                    "exited"
+                },
+                started.elapsed().as_millis()
+            );
+        }
+        None => log::info!("Graceful quit unsupported, force-closing Riot"),
+    }
+
     let sys = processes()?;
-    let mut any = false;
+    let mut killed = 0;
     for p in sys.processes().values().filter(|p| is_riot(p.name())) {
         p.kill();
-        any = true;
-    }
-    if !any {
-        return Ok(());
+        killed += 1;
     }
     let deadline = Instant::now() + Duration::from_secs(15);
     while riot_running() {
@@ -113,9 +146,32 @@ pub fn stop_all() -> Result<(), String> {
         }
         thread::sleep(Duration::from_millis(300));
     }
+    // Handles can outlive the process by a moment.
     thread::sleep(Duration::from_millis(700));
+    log::info!(
+        "Riot closed after {} ms ({killed} process(es) force-closed)",
+        started.elapsed().as_millis()
+    );
     Ok(())
 }
+
+/// What launch tracking saw, reported through `launch`'s callback.
+pub enum LaunchStatus {
+    /// The client reports a signed-in session; `puuid` is who, when it could tell.
+    SignedIn {
+        puuid: Option<String>,
+    },
+    GameStarting,
+    TimedOut,
+    /// The client answered the game launch request with this HTTP status.
+    LaunchRefused(u16),
+}
+
+/// Receives launch tracking results.
+pub type Report = Box<dyn Fn(LaunchStatus) + Send>;
+/// Says whether this launch is still the latest one; tracking stops silently
+/// once it returns false.
+pub type StillCurrent = Box<dyn Fn() -> bool + Send>;
 
 /// Starts the Riot Client, and the game if one is given.
 ///
@@ -123,7 +179,16 @@ pub fn stop_all() -> Result<(), String> {
 /// before it has finished signing in with the restored session and just shows
 /// the game's page. So we also wait for the client's local API to report a
 /// signed-in session and ask it to start the game from there.
-pub fn launch(game: Option<Game>) -> Result<(), String> {
+///
+/// With `report`, the same wait also tells the caller who signed in and
+/// whether the game started (tracked without a game too, until sign-in).
+/// `still_current` lets a newer launch take over: once it returns false,
+/// nothing more is posted to the client or reported.
+pub fn launch(
+    game: Option<Game>,
+    report: Option<Report>,
+    still_current: Option<StillCurrent>,
+) -> Result<(), String> {
     let exe = client_path()
         .ok_or("Couldn't find RiotClientServices.exe. Is the Riot Client installed?")?;
     let mut cmd = Command::new(exe);
@@ -133,15 +198,19 @@ pub fn launch(game: Option<Game>) -> Result<(), String> {
     }
     cmd.spawn()
         .map_err(|e| format!("Couldn't start the Riot Client: {e}"))?;
-    if let Some(g) = game {
-        thread::spawn(move || local_api::launch_when_ready(g.product()));
+    if game.is_some() || report.is_some() {
+        let product = game.map(Game::product);
+        thread::spawn(move || local_api::track(product, report, still_current));
     }
     Ok(())
 }
 
 /// The Riot Client's local HTTPS API, found through its lockfile.
 mod local_api {
+    use super::{LaunchStatus, Report, StillCurrent};
+    use crate::redact;
     use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde_json::Value;
     use std::{
         path::PathBuf,
         thread,
@@ -218,28 +287,193 @@ mod local_api {
         }
     }
 
-    pub fn launch_when_ready(product: &str) {
-        let deadline = Instant::now() + Duration::from_secs(120);
+    /// Endpoints that ask the client to quit, newest first. Which one exists
+    /// depends on the client version.
+    const QUIT_PATHS: &[&str] = &[
+        "/process-control/v1/process/quit",
+        "/riot-client-lifecycle/v1/quit",
+    ];
+
+    /// Asks a running client to quit. Returns the endpoint that accepted.
+    pub fn quit() -> Option<&'static str> {
+        let api = Api::connect()?;
+        QUIT_PATHS
+            .iter()
+            .copied()
+            .find(|p| api.post(p).is_some_and(|s| (200..300).contains(&s)))
+    }
+
+    /// Non-2xx answers to the game launch request before we call it refused.
+    /// A client that is still settling after sign-in can refuse once or twice.
+    const REFUSALS: u32 = 5;
+
+    /// Waits for sign-in, reports who it is, then makes sure the game starts.
+    pub fn track(
+        product: Option<&str>,
+        report: Option<Report>,
+        still_current: Option<StillCurrent>,
+    ) {
+        let current = || still_current.as_ref().is_none_or(|f| f());
+        let send = |status: LaunchStatus| {
+            if let Some(r) = &report
+                && current()
+            {
+                r(status);
+            }
+        };
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(120);
         let mut signed_in_at: Option<Instant> = None;
+        let mut refusals = 0;
         while Instant::now() < deadline {
             thread::sleep(Duration::from_secs(1));
+            if !current() {
+                log::info!("Launch tracking stopped: a newer launch took over");
+                return;
+            }
             // Re-read every time: the old lockfile can linger until the new client writes its own.
             let Some(api) = Api::connect() else { continue };
             if !api.signed_in() {
                 continue;
             }
+            let since = match signed_in_at {
+                Some(t) => t,
+                None => {
+                    let now = Instant::now();
+                    signed_in_at = Some(now);
+                    let puuid = api.puuid(&current);
+                    if !current() {
+                        return;
+                    }
+                    log::info!(
+                        "Signed in after {} ms as {}",
+                        started.elapsed().as_millis(),
+                        puuid
+                            .as_deref()
+                            .map_or_else(|| "unknown".into(), redact::id)
+                    );
+                    send(LaunchStatus::SignedIn { puuid });
+                    now
+                }
+            };
+            let Some(product) = product else { return };
             // Give `--launch-product` a moment in case it starts the game on its own.
-            let since = *signed_in_at.get_or_insert_with(Instant::now);
             if since.elapsed() < Duration::from_secs(3) {
                 continue;
             }
             if api.game_session(product) {
+                log::info!(
+                    "Game session found after {} ms",
+                    started.elapsed().as_millis()
+                );
+                send(LaunchStatus::GameStarting);
+                return;
+            }
+            if !current() {
                 return;
             }
             let path = format!("/product-launcher/v1/products/{product}/patchlines/live");
-            if api.post(&path).is_some_and(|s| (200..300).contains(&s)) {
-                return;
+            match api.post(&path) {
+                Some(s) if (200..300).contains(&s) => {
+                    log::info!(
+                        "Game launch accepted after {} ms",
+                        started.elapsed().as_millis()
+                    );
+                    send(LaunchStatus::GameStarting);
+                    return;
+                }
+                Some(s) => {
+                    refusals += 1;
+                    log::info!("Game launch request answered {s} ({refusals}/{REFUSALS})");
+                    if refusals >= REFUSALS {
+                        send(LaunchStatus::LaunchRefused(s));
+                        return;
+                    }
+                }
+                None => {}
             }
         }
+        log::info!("Launch tracking timed out after 120 s");
+        send(LaunchStatus::TimedOut);
+    }
+
+    impl Api {
+        /// Who the client signed in as. The userinfo endpoint can lag the
+        /// authorization by a moment, so it is retried for up to 5 s before
+        /// falling back to the entitlements token.
+        fn puuid(&self, current: &dyn Fn() -> bool) -> Option<String> {
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(sub) = self
+                    .get("/rso-auth/v1/authorization/userinfo")
+                    .filter(|(s, _)| *s == 200)
+                    .and_then(|(_, b)| parse_userinfo(&b))
+                {
+                    return Some(sub);
+                }
+                if Instant::now() >= until || !current() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(500));
+            }
+            self.get("/entitlements/v1/token")
+                .filter(|(s, _)| *s == 200)
+                .and_then(|(_, b)| parse_entitlements(&b))
+        }
+    }
+
+    /// `{ "userInfo": "<json string>" }` → its `sub`. The inner object sent
+    /// as is (not as a string) is accepted too, in case a client does that.
+    pub(super) fn parse_userinfo(body: &str) -> Option<String> {
+        let v: Value = serde_json::from_str(body).ok()?;
+        let inner = match v.get("userInfo")? {
+            Value::String(s) => serde_json::from_str(s).ok()?,
+            other => other.clone(),
+        };
+        non_empty(inner.get("sub")?)
+    }
+
+    /// `{ "subject": "<puuid>", ... }` from `/entitlements/v1/token`.
+    pub(super) fn parse_entitlements(body: &str) -> Option<String> {
+        let v: Value = serde_json::from_str(body).ok()?;
+        non_empty(v.get("subject")?)
+    }
+
+    fn non_empty(v: &Value) -> Option<String> {
+        v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_api::{parse_entitlements, parse_userinfo};
+
+    #[test]
+    fn reads_puuid_from_userinfo() {
+        let body =
+            r#"{"userInfo":"{\"sub\":\"abc-123\",\"acct\":{\"game_name\":\"P\"}}","username":"x"}"#;
+        assert_eq!(parse_userinfo(body).as_deref(), Some("abc-123"));
+        let object = r#"{"userInfo":{"sub":"abc-123"}}"#;
+        assert_eq!(parse_userinfo(object).as_deref(), Some("abc-123"));
+        for bad in [
+            "",
+            "not json",
+            "{}",
+            r#"{"userInfo":"not json"}"#,
+            r#"{"userInfo":"{\"sub\":\"\"}"}"#,
+            r#"{"userInfo":"{\"sub\":5}"}"#,
+        ] {
+            assert_eq!(parse_userinfo(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_puuid_from_entitlements() {
+        let body =
+            r#"{"accessToken":"t","entitlements":[],"issuer":"i","subject":"abc-123","token":"e"}"#;
+        assert_eq!(parse_entitlements(body).as_deref(), Some("abc-123"));
+        assert_eq!(parse_entitlements(r#"{"subject":""}"#), None);
+        assert_eq!(parse_entitlements("{}"), None);
+        assert_eq!(parse_entitlements("<html>"), None);
     }
 }

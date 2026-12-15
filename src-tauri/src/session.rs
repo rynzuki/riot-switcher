@@ -19,7 +19,13 @@ pub struct Identity {
 /// nothing is verified or sent anywhere.
 pub fn read_identity(data_dir: &Path) -> Option<Identity> {
     let text = std::fs::read_to_string(data_dir.join(SESSION_FILE)).ok()?;
-    let token = find_value(&text, "id_token:")?;
+    parse_identity(&text)
+}
+
+/// The parsing half of `read_identity`, for callers that already hold the
+/// file's text (recovery, the compat check).
+pub fn parse_identity(text: &str) -> Option<Identity> {
+    let token = find_value(text, "id_token:")?;
     let payload = token.split('.').nth(1)?;
     let bytes = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
     let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
@@ -37,12 +43,24 @@ pub fn read_identity(data_dir: &Path) -> Option<Identity> {
     } else {
         format!("{name}#{tag}")
     };
-    let remembered = find_value(&text, "persist:").is_none_or(|v| v == "true");
+    let remembered = find_value(text, "persist:").is_none_or(|v| v == "true");
     Some(Identity {
         puuid,
         riot_id,
         remembered,
     })
+}
+
+/// First `key: value` line in the YAML, value unquoted. The file is simple
+/// enough that a line scan avoids pulling in a YAML parser.
+pub(crate) fn find_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.lines()
+        .find_map(|l| {
+            l.trim_start()
+                .strip_prefix(key)
+                .map(|v| v.trim().trim_matches('"'))
+        })
+        .filter(|v| !v.is_empty())
 }
 
 #[cfg(test)]
@@ -81,16 +99,4 @@ mod tests {
         assert!(read_identity(&dir).is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
-}
-
-/// First `key: value` line in the YAML, value unquoted. The file is simple
-/// enough that a line scan avoids pulling in a YAML parser.
-fn find_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines()
-        .find_map(|l| {
-            l.trim_start()
-                .strip_prefix(key)
-                .map(|v| v.trim().trim_matches('"'))
-        })
-        .filter(|v| !v.is_empty())
 }

@@ -45,11 +45,38 @@ click: pick the account, pick the game, press <kbd>Enter</kbd>.
 - **Safe around running games.** Asks before closing a game that's still running, and offers to save an unsaved
   signed-in account before switching away from it.
 - **Notices expired sessions.** If Riot signs an account out, Switcher flags it and asks you to sign in once more.
+- **Keyboard first.** Start typing to filter accounts, use the arrow keys or <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd>
+  to pick one, and press <kbd>Enter</kbd> to play.
+- **Tells you how the launch went.** After a switch Switcher follows the Riot Client and reports whether the account
+  signed in and the game started, or whether Riot signed in a different account or never confirmed.
+- **Closes the Riot Client politely.** It asks the client to quit through its local API first and only force-closes
+  what's still running after that.
+- **Undo for removals.** A removed account stays in Recently removed for 7 days, with Undo right after and Restore in
+  Settings. Delete permanently is still there when you mean it.
+- **Recovers from interrupted switches.** If Switcher or the PC stops mid-switch, the next start checks which account is
+  actually signed in and only asks you when it can't tell what you wanted.
+- **Names what's in the way.** When another program holds a file in the session folder, the error says which one
+  instead of a generic failure.
+- **Local diagnostics report.** Settings can copy a report with the version, Windows version and a recent log, with Riot
+  IDs, labels, account IDs and user paths scrubbed. It goes to your clipboard and is never uploaded.
 - **Updates itself.** Signed updates from GitHub Releases, with a what's-new dialog.
 
 <p align="center">
   <img src="docs/media/switching.png" alt="A switch in progress: step 3 of 4, signing in as Alt" width="88%">
 </p>
+
+## Won't build
+
+Some requests come up often but are out of scope on purpose:
+
+- **Storing passwords or hot-switching without closing the game.** Switcher only swaps Riot's own saved session, and
+  that can only happen while the client is closed.
+- **A VALORANT store or night market checker.** It would mean sending your Riot tokens to Riot's game servers, which is
+  more than a switcher should touch.
+- **Rank lookups through Riot's servers.** Same reason: Switcher doesn't call Riot's online services on your behalf.
+- **Other launchers (Steam, Battle.net).** Switcher is built around how the Riot Client stores its session.
+- **Exporting working sessions to another PC.** A portable signed-in session is effectively a way to share an account.
+- **Unattended background sign-ins.** Switcher acts when you click, never on its own in the background.
 
 ## How it works
 
@@ -89,6 +116,13 @@ A few things that were more interesting than they look:
 - **Expired-session detection.** After a switch a background watcher checks the session file for 90 seconds. If the
   client throws it away, the account is flagged and the UI asks for a fresh sign-in. A generation counter stops stale
   watchers from misfiring after the next switch ([`commands.rs`](src-tauri/src/commands.rs)).
+- **Naming the program that holds a file.** Brief locks are retried first. If a swap still fails, Switcher asks the
+  Windows Restart Manager which processes have files under the session folder open, so the error can say
+  "OneDrive.exe" rather than "access denied" ([`locks.rs`](src-tauri/src/locks.rs), [`fsx.rs`](src-tauri/src/fsx.rs)).
+- **Launch tracking that knows when it's stale.** Every launch gets a new session generation. The tracking thread checks
+  it as it goes and stops quietly once a newer launch takes over, and the UI ignores events tagged with an older run, so
+  switching twice in a row never shows the first account's outcome ([`riot.rs`](src-tauri/src/riot.rs),
+  [`commands.rs`](src-tauri/src/commands.rs)).
 - **Signed releases from a tag.** `pnpm release 0.3.0` bumps three manifests, tags and pushes. GitHub Actions builds
   the NSIS installer, signs the update and publishes `latest.json`. Commit subjects since the previous tag become the
   notes in the in-app update dialog.

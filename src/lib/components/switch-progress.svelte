@@ -20,10 +20,31 @@
 			{ id: 3, label: game ? `Start ${game.short}` : "Open Riot" },
 		].filter((s) => !run.same || s.id === 3)
 	);
-	const doneCount = $derived(steps.filter((s) => s.id < run.step).length);
-	const finished = $derived(run.step >= 4);
+	// After the steps, the last one stays active until Riot confirms the sign-in or the game start.
+	const launching = $derived(
+		run.step >= 4 && !run.confirmed && (run.launch === "waiting" || run.launch === "signed-in")
+	);
+	const finished = $derived(run.step >= 4 && !launching);
+	const current = $derived(launching ? 3 : run.step);
+	const doneCount = $derived(steps.filter((s) => s.id < current).length);
 	const switching = $derived(run.fromLabel ? `Switching from ${run.fromLabel} to ${run.toLabel}…` : `Switching to ${run.toLabel}…`);
-	const title = $derived(finished ? (run.same ? start : `Signed in as ${run.toLabel}`) : run.same ? `${start}…` : switching);
+	const title = $derived.by(() => {
+		if (finished)
+			return game && run.launch === "game-starting"
+				? `Signed in as ${run.toLabel} · ${game.name} is starting`
+				: `Signed in as ${run.toLabel}`;
+		if (launching) return `${start}…`;
+		return run.same ? `${start}…` : switching;
+	});
+	const meta = $derived.by(() => {
+		if (finished) return "Done";
+		if (run.launch === "signed-in") return `Signed in as ${run.toLabel}`;
+		if (launching) return "Waiting for Riot";
+		return `Step ${Math.min(doneCount + 1, steps.length)} of ${steps.length}`;
+	});
+	const progress = $derived(
+		finished ? 100 : ((doneCount + (run.launch === "signed-in" ? 0.75 : 0.5)) / steps.length) * 100
+	);
 </script>
 
 <footer class="bg-sidebar flex shrink-0 flex-col gap-3.5 border-t pt-4.5 pr-6 pb-5 pl-8" aria-live="polite">
@@ -36,14 +57,12 @@
 			{/if}
 			<p class="truncate text-[15px] font-semibold">{title}</p>
 		</div>
-		<p class="text-muted-foreground shrink-0 text-[13px]">
-			{finished ? "Done" : `Step ${Math.min(doneCount + 1, steps.length)} of ${steps.length}`}
-		</p>
+		<p class="text-muted-foreground shrink-0 truncate text-[13px]">{meta}</p>
 	</div>
-	<Progress class="h-1" value={finished ? 100 : ((doneCount + 0.5) / steps.length) * 100} />
+	<Progress class="h-1" value={progress} />
 	<div class="flex gap-2">
 		{#each steps as s (s.id)}
-			{@const state = finished || s.id < run.step ? "done" : s.id === run.step ? "active" : "todo"}
+			{@const state = finished || s.id < current ? "done" : s.id === current ? "active" : "todo"}
 			<div
 				class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-[13px]
 					{state === 'active' ? 'bg-accent font-semibold' : ''} {state === 'todo' ? 'text-muted-foreground' : ''}"

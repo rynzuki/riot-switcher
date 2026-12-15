@@ -4,6 +4,7 @@
 	import AccountAvatar from "./account-avatar.svelte";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 	import UserPlusIcon from "@lucide/svelte/icons/user-plus";
+	import SettingsIcon from "@lucide/svelte/icons/settings";
 
 	let saving = $state(false);
 	async function save() {
@@ -43,6 +44,17 @@
 				{app.current ? "Add another account" : "Add an account"}
 			</Button>
 			<span class="text-muted-foreground text-[13px]">Signs you in through the Riot Client.</span>
+		</div>
+		<!-- The sidebar's Settings button isn't shown here; keep Recently removed reachable. -->
+		<div class="flex items-center gap-3">
+			<Button variant="ghost" size="sm" onclick={() => (app.settingsOpen = true)}>
+				<SettingsIcon class="text-muted-foreground" /> Settings
+			</Button>
+			{#if app.snap?.trash.length}
+				<span class="text-muted-foreground text-[13px]">
+					Removed an account by mistake? Restore it from Recently removed.
+				</span>
+			{/if}
 		</div>
 	</div>
 </div>

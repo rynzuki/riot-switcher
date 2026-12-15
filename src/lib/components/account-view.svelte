@@ -3,10 +3,10 @@
 	import type { Account } from "$lib/api";
 	import { GAMES, gameInfo } from "$lib/games";
 	import { timeAgo } from "$lib/format";
-	import { updater } from "$lib/updater.svelte";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import { Switch } from "$lib/components/ui/switch/index.js";
 	import AccountAvatar from "./account-avatar.svelte";
+	import { keysInert } from "./accounts-sidebar.svelte";
 	import GameCard from "./game-card.svelte";
 	import SwitchProgress from "./switch-progress.svelte";
 	import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -46,24 +46,38 @@
 		app.perform({ kind: "switch", puuid: acc.puuid, game: withGame ? app.game : null });
 	}
 
-	// Enter switches and plays, unless the key belongs to something else:
-	// a field being typed in, a focused button (other than a game option), or an open dialog.
+	// Enter switches and plays, unless the key belongs to something else: a field being typed in
+	// (other than the account filter), a focused button (other than a game option or the selected
+	// row), an open dialog or a running switch.
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key !== "Enter" || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-		if (app.busy || blocked) return;
-		if (app.adding || app.renaming || app.removing || app.settingsOpen || app.unsavedPrompt || app.gamePrompt || updater.open)
-			return;
+		if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		if (blocked || keysInert(e.target)) return;
+		// The filter hides this account: Enter must not play something that isn't on screen.
+		if (!app.visibleAccounts.some((a) => a.puuid === acc.puuid)) return;
 		const t = e.target as HTMLElement | null;
 		const free = !t || t === document.body || t.closest("[data-enter-plays]");
 		if (!free) return;
 		e.preventDefault();
 		play(true);
 	}
+
+	// Arrows move within the game options (a radio group) instead of reaching the sidebar's
+	// account navigation, which skips events whose default was prevented.
+	function onGameKey(e: KeyboardEvent) {
+		const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+		if (!step || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		e.preventDefault();
+		if (app.busy) return;
+		const i = GAMES.findIndex((g) => g.id === app.game);
+		const next = (i + step + GAMES.length) % GAMES.length;
+		app.pickGame(GAMES[next].id);
+		(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
+	}
 </script>
 
 <svelte:window {onkeydown} />
 
-<section class="flex min-w-0 flex-1 flex-col">
+<section class="flex min-h-0 min-w-0 flex-1 flex-col">
 	<div class="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-6">
 		<header class="flex items-center gap-4">
 			<AccountAvatar puuid={acc.puuid} label={acc.label} class="size-14 text-xl" />
@@ -112,7 +126,7 @@
 					The game starts right after the switch, skipping the Riot Client home screen.
 				</p>
 			</div>
-			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2" data-enter-plays>
+			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2" data-enter-plays tabindex="-1" onkeydown={onGameKey}>
 				{#each GAMES as g (g.id)}
 					<GameCard game={g} selected={app.game === g.id} disabled={app.busy} onclick={() => app.pickGame(g.id)} />
 				{/each}
