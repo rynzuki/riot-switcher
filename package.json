@@ -1,6 +1,6 @@
 {
   "name": "riot-switcher",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Switch Riot accounts and launch League, VALORANT or TFT in one click",
   "author": "rynzuki (https://github.com/rynzuki)",
   "type": "module",
