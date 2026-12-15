@@ -20,9 +20,10 @@
         "minWidth": 940,
         "minHeight": 620,
         "center": true,
+        "visible": false,
         "decorations": false,
         "shadow": true,
-        "backgroundColor": "#09090b"
+        "backgroundColor": "#101012"
       }
     ],
     "security": {

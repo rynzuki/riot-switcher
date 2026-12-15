@@ -46,7 +46,16 @@ class AppStore {
 	busy = $derived(this.run !== null);
 
 	init() {
-		this.refresh();
+		// The window starts hidden; show it once the first real frame is painted
+		// so it never appears as a blank rectangle.
+		this.refresh().finally(() =>
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					const win = getCurrentWindow();
+					win.show().then(() => win.setFocus());
+				}),
+			),
+		);
 		const timer = setInterval(() => this.refresh(), 3000);
 		const unlisten = listen<string>("account-expired", async (e) => {
 			await this.refresh();

@@ -29,14 +29,32 @@ pub fn run() {
             std::fs::create_dir_all(&paths.profiles)?;
             paths.repair();
             paths.import_legacy();
-            // Refresh the signed-in account's saved copy while Riot is closed.
-            if !riot::riot_running() {
-                let _ = paths.save_current(false, None);
-            }
             app.manage(AppState {
                 paths: Arc::new(paths),
                 busy: Mutex::new(()),
                 session_gen: Default::default(),
+            });
+            // Refresh the signed-in account's saved copy while Riot is closed.
+            // Copying the session folder is slow, so keep it off the startup path;
+            // holding `busy` keeps a switch from racing it.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let st = handle.state::<AppState>();
+                let Ok(_busy) = st.busy.lock() else { return };
+                if !riot::riot_running() {
+                    let _ = st.paths.save_current(false, None);
+                }
+            });
+            // The page shows the window after its first paint; this is only a
+            // fallback in case the frontend never gets that far.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Some(w) = handle.get_webview_window("main") {
+                    if !w.is_visible().unwrap_or(true) {
+                        let _ = w.show();
+                    }
+                }
             });
             Ok(())
         })
