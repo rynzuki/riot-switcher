@@ -1,6 +1,6 @@
 [package]
 name = "riot-switcher"
-version = "0.4.1"
+version = "0.4.2"
 description = "Switch Riot accounts and launch League, VALORANT or TFT in one click"
 authors = ["rynzuki <https://github.com/rynzuki>"]
 license = "GPL-3.0-only"
