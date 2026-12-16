@@ -44,6 +44,8 @@
     ],
     "createUpdaterArtifacts": true,
     "publisher": "rynzuki",
+    "copyright": "Copyright © 2026 rynzuki",
+    "homepage": "https://github.com/rynzuki/riot-switcher",
     "shortDescription": "Switch Riot accounts and launch games",
     "windows": {
       "nsis": {

@@ -168,6 +168,11 @@ it with a `latest.json`, which installed copies check for updates.
 The signing key lives outside the repo in `~/.tauri/riot-switcher.key` (password in `riot-switcher.key.password`).
 Back both up: without them, installed copies can't accept new updates.
 
+## Author
+
+Switcher is made by [rynzuki](https://github.com/rynzuki). Found a bug or have an idea?
+[Open an issue](https://github.com/rynzuki/riot-switcher/issues).
+
 ## Disclaimer
 
 Switcher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
@@ -179,5 +184,5 @@ Don't use it to share accounts: Riot's Terms of Service forbid that. Use it at y
 
 ## License
 
-[GPL-3.0](LICENSE). You can use, change and share Switcher freely. If you share a modified version, it has to stay open
-source under the same license.
+[GPL-3.0](LICENSE), © 2026 rynzuki. You can use, change and share Switcher freely. If you share a modified version,
+it has to stay open source under the same license.

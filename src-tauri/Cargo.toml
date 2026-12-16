@@ -1,9 +1,11 @@
 [package]
 name = "riot-switcher"
 version = "0.4.0"
-description = "A Tauri App"
+description = "Switch Riot accounts and launch League, VALORANT or TFT in one click"
 authors = ["rynzuki <https://github.com/rynzuki>"]
 license = "GPL-3.0-only"
+homepage = "https://github.com/rynzuki/riot-switcher"
+repository = "https://github.com/rynzuki/riot-switcher"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

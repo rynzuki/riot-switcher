@@ -20,6 +20,8 @@
 	import { updater } from "$lib/updater.svelte";
 	import { onMount } from "svelte";
 	import { getVersion } from "@tauri-apps/api/app";
+	import { openUrl } from "@tauri-apps/plugin-opener";
+	import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
 
 	onMount(async () => {
 		if (!updater.version) updater.version = await getVersion();
@@ -160,6 +162,15 @@
 						<RefreshCwIcon class="text-muted-foreground {updater.checking ? 'animate-spin' : ''}" /> Check
 					</Button>
 				{/if}
+			</div>
+			<div class="flex items-center gap-4 px-4 py-3.5">
+				<div class="min-w-0 flex-1">
+					<p class="text-sm font-medium">Made by rynzuki</p>
+					<p class="text-muted-foreground text-[13px]">Free and open source. Bugs and ideas go on GitHub.</p>
+				</div>
+				<Button variant="outline" onclick={() => openUrl("https://github.com/rynzuki/riot-switcher")}>
+					<ExternalLinkIcon class="text-muted-foreground" /> GitHub
+				</Button>
 			</div>
 			<div class="px-4 py-3.5">
 				<p class="text-sm font-medium">Riot Client</p>
