@@ -25,6 +25,11 @@
 	const fromLabel = $derived(app.currentAccount?.label ?? app.current?.riotId ?? null);
 	const noClient = $derived(app.snap !== null && !app.snap.clientPath);
 	const blocked = $derived(acc.expired || noClient);
+	/** The route line says what happens; a second line only appears when something blocks it. */
+	const blocker = $derived(
+		noClient ? "Riot Client not found" : acc.expired ? "Session expired, sign in again to switch" : null
+	);
+	/** The long form, kept as a tooltip on the route for anyone who wants the detail. */
 	const explainer = $derived.by(() => {
 		if (noClient) return "The Riot Client isn't installed, or isn't where Riot's install list says it is.";
 		if (acc.expired) return `Sign in to ${acc.label} again before you can switch to it.`;
@@ -152,7 +157,7 @@
 		<SwitchProgress run={app.run} />
 	{:else}
 		<footer class="bg-sidebar flex h-20 shrink-0 items-center gap-3 border-t pr-6 pl-8">
-			<div class="min-w-0 flex-1">
+			<div class="min-w-0 flex-1" title={explainer}>
 				<p class="flex items-center gap-2 text-sm">
 					{#if fromLabel && !signedIn}
 						<span class="text-muted-foreground truncate font-medium">{fromLabel}</span>
@@ -162,12 +167,16 @@
 					<span class="text-faint-foreground">·</span>
 					<span class="shrink-0 font-medium">{game.name}</span>
 				</p>
-				<p class="text-muted-foreground mt-0.5 max-w-[340px] text-xs leading-snug text-balance">{explainer}</p>
+				{#if blocker}
+					<p class="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
+						<span class="bg-warning size-[7px] shrink-0 rounded-full"></span>{blocker}
+					</p>
+				{/if}
 			</div>
 			<Button variant="outline" disabled={blocked} onclick={() => play(false)}>
 				<MonitorIcon class="text-muted-foreground" /> Riot Client only
 			</Button>
-			<Button size="lg" class="pr-2.5" disabled={blocked} onclick={() => play(true)}>
+			<Button class="pr-2" disabled={blocked} onclick={() => play(true)}>
 				<PlayIcon />
 				{signedIn ? "Play" : "Switch & play"}
 				<kbd class="ml-1 grid h-5 place-items-center rounded bg-white/15 px-1.5" title="Enter">

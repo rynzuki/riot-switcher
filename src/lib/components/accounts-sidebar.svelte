@@ -135,19 +135,22 @@
 <svelte:window {onkeydown} {onkeyup} onblur={() => (ctrlHeld = false)} />
 
 <aside class="bg-sidebar text-sidebar-foreground flex w-68 shrink-0 flex-col border-r px-3 pt-4 pb-3">
-	<div class="flex flex-col gap-2 pb-2 transition-opacity {app.busy ? 'opacity-60' : ''}">
+	<div class="flex flex-col gap-2 pb-3 transition-opacity {app.busy ? 'opacity-60' : ''}">
 		<div class="flex items-center justify-between px-2.5">
 			<h2 class="text-[13px] font-semibold">Accounts</h2>
 			<span class="text-muted-foreground text-xs">
 				{filtering ? `${app.visibleAccounts.length} of ${app.accounts.length}` : `${app.accounts.length} saved`}
 			</span>
 		</div>
+		<!-- Same columns as the account rows: the icon is centred over the avatars, the text starts where names do. -->
 		<div class="relative">
-			<SearchIcon class="text-faint-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+			<span class="pointer-events-none absolute inset-y-0 left-2.5 grid w-[30px] place-items-center">
+				<SearchIcon class="text-faint-foreground size-4" />
+			</span>
 			<Input
 				bind:ref={filterEl}
 				bind:value={app.filter}
-				class="peer h-8 pr-8 pl-8 text-sm"
+				class="peer border-border h-10 rounded-lg pr-10 pl-[50px] text-sm shadow-none"
 				placeholder="Filter accounts"
 				aria-label="Filter accounts"
 				spellcheck="false"
@@ -164,7 +167,7 @@
 				<Button
 					variant="ghost"
 					size="icon-xs"
-					class="text-muted-foreground absolute top-1/2 right-1 -translate-y-1/2"
+					class="text-muted-foreground absolute top-1/2 right-2 -translate-y-1/2"
 					title="Clear filter (Esc)"
 					aria-label="Clear filter"
 					disabled={app.busy}
@@ -174,8 +177,8 @@
 				</Button>
 			{:else}
 				<kbd
-					class="text-faint-foreground border-input pointer-events-none absolute top-1/2 right-2 grid h-5 min-w-5
-						-translate-y-1/2 place-items-center rounded border px-1 font-sans text-xs peer-focus:hidden"
+					class="text-faint-foreground bg-accent pointer-events-none absolute top-1/2 right-2.5 grid h-5 min-w-5
+						-translate-y-1/2 place-items-center rounded px-1 font-sans text-xs peer-focus:hidden"
 					title="Press / to filter">/</kbd
 				>
 			{/if}
@@ -256,11 +259,19 @@
 	{/if}
 
 	<div class="flex flex-col gap-0.5 border-t pt-2 transition-opacity {app.busy ? 'opacity-60' : ''}">
-		<Button variant="ghost" class="w-full justify-start" disabled={app.busy} onclick={() => app.perform({ kind: "add", reauth: null })}>
-			<UserPlusIcon class="text-muted-foreground" /> Add account
+		<!-- Same inset as the account rows: each icon sits centred in an avatar-wide slot, so labels line up with names. -->
+		<Button
+			variant="ghost"
+			class="h-10 w-full justify-start gap-2.5 px-2.5"
+			disabled={app.busy}
+			onclick={() => app.perform({ kind: "add", reauth: null })}
+		>
+			<span class="grid w-[30px] shrink-0 place-items-center"><UserPlusIcon class="text-muted-foreground" /></span>
+			<span>Add account</span>
 		</Button>
-		<Button variant="ghost" class="w-full justify-start" onclick={() => (app.settingsOpen = true)}>
-			<SettingsIcon class="text-muted-foreground" /> Settings
+		<Button variant="ghost" class="h-10 w-full justify-start gap-2.5 px-2.5" onclick={() => (app.settingsOpen = true)}>
+			<span class="grid w-[30px] shrink-0 place-items-center"><SettingsIcon class="text-muted-foreground" /></span>
+			<span>Settings</span>
 		</Button>
 	</div>
 </aside>

@@ -29,9 +29,10 @@ Radius: 6 (buttons, inputs), 8 (sidebar rows, icon squares), 10 (rows, groups, a
 
 ## Components
 
+- **Filter field** (40px, 8px radius, hairline border, no shadow): search icon centred over the avatar column, text starting at the name column, a quiet `/` key hint aligned with the row status.
 - **Account row** (48px): avatar, label and Riot ID, trailing status (dot and text). Selected uses a `hover` fill, never a side stripe.
 - **Game option** (60px row, stacked list): icon square, name and modes, radio. Selected uses a 1.5px accent border and a filled radio, with no fill tint.
-- **Action bar** (80px footer, `side` layer): the route "From → To · Game" with a one-line explanation, "Riot Client only" (secondary), and "Switch & play" (primary) with an Enter hint. While switching it becomes a progress panel: title, "Step n of 4", a 4px track and four step chips (done / current / to do).
+- **Action bar** (80px footer, `side` layer): the route "From → To · Game" on one line (a second line, with a warning dot, only when the switch is blocked: session expired or no Riot Client), "Riot Client only" (secondary), and "Switch & play" (primary) with an Enter hint. While switching it becomes a progress panel: title, "Step n of 4", a 4px track and four step chips (done / current / to do).
 - **Buttons**: primary (accent), secondary (raised + strong border), ghost. 36px tall, 16px lucide icons.
 - **Dialog**: title, description, content, and right-aligned footer buttons in the order ghost, secondary, primary.
 - **Settings**: one bordered group with divided rows, not a stack of cards.
