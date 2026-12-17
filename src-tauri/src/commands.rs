@@ -109,6 +109,8 @@ pub struct Snapshot {
     accounts: Vec<Account>,
     current: Option<Identity>,
     riot_running: bool,
+    /// A client the user would notice closing (see `riot::client_open`).
+    client_open: bool,
     running_game: Option<&'static str>,
     client_path: Option<String>,
     profiles_dir: String,
@@ -139,6 +141,10 @@ pub struct LaunchEvent {
 /// Prefix the frontend recognises to offer "close the game and continue".
 const GAME_RUNNING: &str = "GAME_RUNNING:";
 
+/// Prefix the frontend recognises to offer "close the Riot Client and continue"
+/// when no game is running but the client is open.
+const CLIENT_RUNNING: &str = "CLIENT_RUNNING:";
+
 /// Shown when a switch or another change to the saved accounts is running.
 const BUSY: &str = "Switcher is busy, try again in a moment.";
 
@@ -160,6 +166,7 @@ pub fn get_state(st: State<'_, AppState>) -> Snapshot {
         accounts: p.accounts(),
         current: p.current(),
         riot_running: riot::riot_running(),
+        client_open: riot::client_open(),
         running_game: riot::running_game(),
         client_path: riot::client_path().map(|p| p.display().to_string()),
         profiles_dir: p.profiles.display().to_string(),
@@ -466,10 +473,16 @@ pub fn begin_add_account(
     st: State<'_, AppState>,
     save_current: bool,
     force: bool,
+    close_client: bool,
 ) -> Result<(), String> {
     let _busy = st.busy.try_lock().map_err(|_| BUSY)?;
     let p = &st.paths;
     check_game(force)?;
+    // Adding closes the client and signs it out, so an open client gets a
+    // question of its own. Agreeing to close a game covers the client too.
+    if !force && !close_client && riot::client_open() {
+        return Err(CLIENT_RUNNING.to_string());
+    }
     st.next_session();
     log::info!("Adding an account");
     riot::stop_all()?;

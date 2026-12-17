@@ -1,4 +1,4 @@
-<!-- The two questions a switch can stop on: an unsaved signed-in account, and a running game. -->
+<!-- The questions a switch or an add can stop on: an unsaved signed-in account, a running game, and (adding only) an open Riot Client. -->
 <script lang="ts">
 	import { app } from "$lib/app.svelte";
 	import * as AlertDialog from "$lib/components/ui/alert-dialog/index.js";
@@ -8,8 +8,14 @@
 
 	const unsaved = $derived(app.unsavedPrompt);
 	const isAdd = $derived(unsaved?.action.kind === "add");
+	/** Adding with the client open: this prompt says so, which counts as agreeing to close it. */
+	const unsavedClosesClient = $derived(isAdd && (app.snap?.clientOpen ?? false));
 	const cur = $derived(app.current);
 	const game = $derived(app.gamePrompt);
+	const client = $derived(app.clientPrompt);
+	const clientReauth = $derived(client?.action.kind === "add" ? client.action.reauth : null);
+	/** The signed-in account, when it's saved and so survives the add. */
+	const savedCur = $derived(app.currentAccount);
 </script>
 
 <AlertDialog.Root open={unsaved !== null} onOpenChange={(o) => !o && (app.unsavedPrompt = null)}>
@@ -17,7 +23,11 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Save {cur?.riotId ?? "this account"} first?</AlertDialog.Title>
 			<AlertDialog.Description>
-				You're signed in as {cur?.riotId}, which isn't in Switcher yet. {isAdd ? "Continuing" : "Switching"} replaces its
+				You're signed in as {cur?.riotId}, which isn't in Switcher yet. {isAdd
+					? unsavedClosesClient
+						? "Continuing closes the Riot Client and replaces its"
+						: "Continuing replaces its"
+					: "Switching replaces its"}
 				session, so you'd have to type its password again to get back.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
@@ -33,10 +43,19 @@
 		{/if}
 		<AlertDialog.Footer>
 			<Button variant="ghost" onclick={() => (app.unsavedPrompt = null)}>Cancel</Button>
-			<Button variant="outline" onclick={() => unsaved && app.perform(unsaved.action, { ...unsaved.opts, saveCurrent: false })}>
+			<Button
+				variant="outline"
+				onclick={() =>
+					unsaved &&
+					app.perform(unsaved.action, { ...unsaved.opts, saveCurrent: false, closeClient: unsavedClosesClient })}
+			>
 				{isAdd ? "Continue without saving" : "Switch without saving"}
 			</Button>
-			<Button onclick={() => unsaved && app.perform(unsaved.action, { ...unsaved.opts, saveCurrent: true })}>
+			<Button
+				onclick={() =>
+					unsaved &&
+					app.perform(unsaved.action, { ...unsaved.opts, saveCurrent: true, closeClient: unsavedClosesClient })}
+			>
 				<SaveIcon />
 				{isAdd ? "Save & continue" : "Save & switch"}
 			</Button>
@@ -49,14 +68,37 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>{game?.game} is running</AlertDialog.Title>
 			<AlertDialog.Description>
-				{game?.action.kind === "add" ? "Adding an account" : "Switching"} closes it. If you're in a match, you'll leave
-				it, which can count as a dodge or AFK.
+				{game?.action.kind === "add"
+					? "Adding an account closes it and the Riot Client."
+					: "Switching closes it."} If you're in a match, you'll leave it, which can count as a dodge or AFK.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<Button variant="outline" onclick={() => (app.gamePrompt = null)}>Keep playing</Button>
 			<Button variant="destructive" onclick={() => game && app.perform(game.action, { ...game.opts, force: true })}>
 				Close {game?.game} and continue
+			</Button>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root open={client !== null} onOpenChange={(o) => !o && (app.clientPrompt = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Close the Riot Client?</AlertDialog.Title>
+			<AlertDialog.Description>
+				{clientReauth
+					? `Signing in to ${clientReauth.label} again closes the Riot Client and reopens it at an empty sign-in screen.`
+					: "Adding an account closes the Riot Client and reopens it at an empty sign-in screen for the new account."}
+				{#if savedCur && savedCur.puuid !== clientReauth?.puuid}
+					{savedCur.label} stays saved in Switcher and you can switch back to it any time.
+				{/if}
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<Button variant="outline" onclick={() => (app.clientPrompt = null)}>Cancel</Button>
+			<Button onclick={() => client && app.perform(client.action, { ...client.opts, closeClient: true })}>
+				Close Riot Client and continue
 			</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

@@ -59,6 +59,8 @@ export interface Snapshot {
 	accounts: Account[];
 	current: Identity | null;
 	riotRunning: boolean;
+	/** A Riot or League client is open (leftover crash handlers don't count). */
+	clientOpen: boolean;
 	runningGame: string | null;
 	clientPath: string | null;
 	profilesDir: string;
@@ -71,6 +73,9 @@ export interface Snapshot {
 /** Backend error prefix meaning "a game is running, confirm before closing it". */
 export const GAME_RUNNING = "GAME_RUNNING:";
 
+/** Backend error prefix meaning "the Riot Client is open, confirm before closing it" (adding only). */
+export const CLIENT_RUNNING = "CLIENT_RUNNING:";
+
 /** Backend error prefix from `restore`: the account is saved again, the rest is a plain sentence. */
 export const ALREADY_SAVED = "ALREADY_SAVED:";
 
@@ -80,7 +85,8 @@ export const api = {
 	/** Resolves to the run id that tags this launch's `launch-status` events. */
 	switchAccount: (puuid: string, game: Game | null, saveCurrent: boolean, force: boolean) =>
 		invoke<number>("switch_account", { puuid, game, saveCurrent, force }),
-	beginAdd: (saveCurrent: boolean, force: boolean) => invoke<void>("begin_add_account", { saveCurrent, force }),
+	beginAdd: (saveCurrent: boolean, force: boolean, closeClient: boolean) =>
+		invoke<void>("begin_add_account", { saveCurrent, force, closeClient }),
 	openRiotClient: () => invoke<void>("open_riot_client"),
 	rename: (puuid: string, label: string) => invoke<void>("rename_account", { puuid, label }),
 	setGame: (puuid: string, game: Game | null, remember: boolean) =>

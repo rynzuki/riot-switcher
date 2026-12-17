@@ -4,6 +4,7 @@ import { toast } from "svelte-sonner";
 import {
 	ALREADY_SAVED,
 	api,
+	CLIENT_RUNNING,
 	GAME_RUNNING,
 	type Account,
 	type Game,
@@ -20,7 +21,10 @@ export type Action = { kind: "switch"; puuid: string; game: Game | null } | { ki
 interface Opts {
 	/** undefined = not decided yet, ask if the signed-in account isn't saved. */
 	saveCurrent?: boolean;
+	/** The user agreed to close the running game (and the Riot Client with it). */
 	force?: boolean;
+	/** Adding only: the user agreed to close the open Riot Client. */
+	closeClient?: boolean;
 }
 
 /**
@@ -97,6 +101,8 @@ class AppStore {
 
 	unsavedPrompt = $state<{ action: Action; opts: Opts } | null>(null);
 	gamePrompt = $state<{ action: Action; opts: Opts; game: string } | null>(null);
+	/** Adding would close the open Riot Client (no game running). */
+	clientPrompt = $state<{ action: Action; opts: Opts } | null>(null);
 	/** `ready` is false while Riot is being closed and the session cleared. */
 	adding = $state<{ id: number; reauth: Account | null; ready: boolean } | null>(null);
 	private addId = 0;
@@ -278,6 +284,7 @@ class AppStore {
 	async perform(action: Action, opts: Opts = {}) {
 		this.unsavedPrompt = null;
 		this.gamePrompt = null;
+		this.clientPrompt = null;
 		const cur = this.current;
 		const target = action.kind === "switch" ? action.puuid : null;
 		const unsaved = cur && cur.puuid !== target && !this.accounts.some((a) => a.puuid === cur.puuid);
@@ -285,7 +292,22 @@ class AppStore {
 			this.unsavedPrompt = { action, opts };
 			return;
 		}
-		const o = { saveCurrent: opts.saveCurrent ?? false, force: opts.force ?? false };
+		const o = { saveCurrent: opts.saveCurrent ?? false, force: opts.force ?? false, closeClient: opts.closeClient ?? false };
+		// Adding closes Riot: ask first without flashing the add dialog. The
+		// backend checks again, so a stale snapshot can't skip the question.
+		if (action.kind === "add" && !o.force) {
+			// The snapshot can be up to a few seconds old; a client opened just now should still be asked about.
+			await this.refresh();
+			const game = this.snap?.runningGame;
+			if (game) {
+				this.gamePrompt = { action, opts: o, game };
+				return;
+			}
+			if (!o.closeClient && this.snap?.clientOpen) {
+				this.clientPrompt = { action, opts: o };
+				return;
+			}
+		}
 		// Open the dialog straight away; closing Riot can take several seconds.
 		const id = ++this.addId;
 		const stillOpen = () => this.adding?.id === id;
@@ -299,7 +321,7 @@ class AppStore {
 				// Adding stops the tracked launch in the backend; stop its timers too.
 				this.endTrack();
 				this.dismissWrongToast();
-				await api.beginAdd(o.saveCurrent, o.force);
+				await api.beginAdd(o.saveCurrent, o.force, o.closeClient);
 				// Unless the user cancelled while waiting.
 				if (stillOpen()) this.adding = { id, reauth: action.reauth, ready: true };
 			}
@@ -308,6 +330,8 @@ class AppStore {
 			const msg = errorText(e);
 			if (msg.startsWith(GAME_RUNNING)) {
 				this.gamePrompt = { action, opts: o, game: msg.slice(GAME_RUNNING.length) };
+			} else if (msg.startsWith(CLIENT_RUNNING)) {
+				this.clientPrompt = { action, opts: o };
 			} else {
 				toast.error(msg);
 			}

@@ -16,6 +16,7 @@
 			app.settingsOpen ||
 			app.unsavedPrompt ||
 			app.gamePrompt ||
+			app.clientPrompt ||
 			updater.open
 		)
 			return true;

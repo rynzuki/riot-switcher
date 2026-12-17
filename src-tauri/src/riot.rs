@@ -81,6 +81,21 @@ pub fn riot_running() -> bool {
     processes().is_ok_and(|s| s.processes().values().any(|p| is_riot(p.name())))
 }
 
+/// A Riot or League client the user would notice closing. Unlike
+/// `riot_running`, a leftover crash handler on its own doesn't count.
+pub fn client_open() -> bool {
+    processes().is_ok_and(|s| {
+        s.processes().values().any(|p| {
+            let name = p.name();
+            is_riot(name)
+                && !name
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .contains("crashhandler")
+        })
+    })
+}
+
 /// Display name of a game that is running right now, if any.
 pub fn running_game() -> Option<&'static str> {
     let sys = processes().ok()?;
