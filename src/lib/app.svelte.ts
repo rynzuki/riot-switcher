@@ -13,7 +13,7 @@ import {
 	type Trashed,
 } from "./api";
 import { errorText } from "./format";
-import { gameInfo } from "./games";
+import { GAMES, gameInfo } from "./games";
 
 /** Something that replaces the live session, so it may need the prompts first. */
 export type Action = { kind: "switch"; puuid: string; game: Game | null } | { kind: "add"; reauth: Account | null };
@@ -46,8 +46,11 @@ export interface SwitchRun {
 	confirmed: boolean;
 }
 
-/** How long the progress panel waits for Riot without hearing anything before it closes quietly. */
-const QUIET_MS = 20_000;
+/**
+ * How long the progress panel waits for Riot without hearing anything before it closes quietly.
+ * A game usually reports within 21 s of the sign-in.
+ */
+const QUIET_MS = 25_000;
 /** With no event this long after the steps, minimize anyway (Riot may not report at all). */
 const MINIMIZE_FALLBACK_MS = 10_000;
 const MINIMIZE_DELAY_MS = 1200;
@@ -62,8 +65,12 @@ interface Tracked {
 	label: string;
 	game: Game | null;
 	signedIn: boolean;
-	/** The success toast was shown. */
+	/** The success toast was shown. With a game it can still be waiting for the game's own result. */
 	confirmed: boolean;
+	/** Everything there is to say was said. */
+	settled: boolean;
+	/** The success toast, so a later result updates it instead of adding another. */
+	toast?: string | number;
 	minimized: boolean;
 	quiet?: ReturnType<typeof setTimeout>;
 	fallback?: ReturnType<typeof setTimeout>;
@@ -100,7 +107,7 @@ class AppStore {
 	run = $state<SwitchRun | null>(null);
 
 	unsavedPrompt = $state<{ action: Action; opts: Opts } | null>(null);
-	gamePrompt = $state<{ action: Action; opts: Opts; game: string } | null>(null);
+	gamePrompt = $state<{ action: Action; opts: Opts; games: string[] } | null>(null);
 	/** Adding would close the open Riot Client (no game running). */
 	clientPrompt = $state<{ action: Action; opts: Opts } | null>(null);
 	/** `ready` is false while Riot is being closed and the session cleared. */
@@ -129,12 +136,17 @@ class AppStore {
 	currentAccount = $derived(this.accounts.find((a) => a.puuid === this.current?.puuid) ?? null);
 	busy = $derived(this.run !== null);
 
+	/** The game certainly isn't on this PC. */
+	isMissing(game: Game | null) {
+		return game !== null && (this.snap?.notInstalled.includes(game) ?? false);
+	}
+
 	private launchListener: Promise<UnlistenFn> | null = null;
 	/** Events that arrived while `switchAccount` hadn't returned its run id yet. */
 	private buffered: LaunchEvent[] | null = null;
 	private track: Tracked | null = null;
-	/** The wrong-account toast, dismissed when a new launch starts. */
-	private wrongToast: string | number | null = null;
+	/** The toast about a launch that didn't work out, dismissed when a new one starts. */
+	private problemToast: string | number | null = null;
 	private panel = 0;
 
 	init() {
@@ -186,7 +198,9 @@ class AppStore {
 		if (!this.visibleAccounts.some((a) => a.puuid === puuid)) this.filter = "";
 		this.selectedId = puuid;
 		const acc = this.accounts.find((a) => a.puuid === puuid);
+		// A remembered game stays selected even when it's missing, so the page can say why it can't start.
 		if (acc?.rememberGame && acc.game) this.game = acc.game;
+		else if (this.isMissing(this.game)) this.game = GAMES.find((g) => !this.isMissing(g.id))?.id ?? this.game;
 	}
 
 	async pickGame(game: Game) {
@@ -298,9 +312,9 @@ class AppStore {
 		if (action.kind === "add" && !o.force) {
 			// The snapshot can be up to a few seconds old; a client opened just now should still be asked about.
 			await this.refresh();
-			const game = this.snap?.runningGame;
-			if (game) {
-				this.gamePrompt = { action, opts: o, game };
+			const games = this.snap?.runningGames ?? [];
+			if (games.length) {
+				this.gamePrompt = { action, opts: o, games };
 				return;
 			}
 			if (!o.closeClient && this.snap?.clientOpen) {
@@ -320,7 +334,7 @@ class AppStore {
 				this.adding = { id, reauth: action.reauth, ready: false };
 				// Adding stops the tracked launch in the backend; stop its timers too.
 				this.endTrack();
-				this.dismissWrongToast();
+				this.dismissProblem();
 				await api.beginAdd(o.saveCurrent, o.force, o.closeClient);
 				// Unless the user cancelled while waiting.
 				if (stillOpen()) this.adding = { id, reauth: action.reauth, ready: true };
@@ -329,7 +343,7 @@ class AppStore {
 			if (stillOpen()) this.adding = null;
 			const msg = errorText(e);
 			if (msg.startsWith(GAME_RUNNING)) {
-				this.gamePrompt = { action, opts: o, game: msg.slice(GAME_RUNNING.length) };
+				this.gamePrompt = { action, opts: o, games: msg.slice(GAME_RUNNING.length).split("|") };
 			} else if (msg.startsWith(CLIENT_RUNNING)) {
 				this.clientPrompt = { action, opts: o };
 			} else {
@@ -346,7 +360,7 @@ class AppStore {
 		const same = this.current?.puuid === a.puuid;
 		const panel = ++this.panel;
 		this.endTrack();
-		this.dismissWrongToast();
+		this.dismissProblem();
 		this.run = {
 			fromLabel: this.currentAccount?.label ?? this.current?.riotId ?? null,
 			toLabel: target.label,
@@ -378,6 +392,7 @@ class AppStore {
 				game: a.game,
 				signedIn: false,
 				confirmed: false,
+				settled: false,
 				minimized: false,
 			};
 			this.track = t;
@@ -423,23 +438,33 @@ class AppStore {
 			case "timed-out": {
 				this.endTrack(t);
 				this.closePanel(t);
-				// After a confirmed success there's nothing new to say.
-				if (t.confirmed) break;
+				if (t.settled) break;
 				const name = gameInfo(t.game)?.name ?? "the game";
 				if (t.signedIn) {
-					toast(`Signed in as ${t.label}, but ${name} didn't report starting`, {
+					this.problem(t, `Signed in as ${t.label}, but ${name} didn't report starting`, {
 						description: `Start ${name} from the Riot Client.`,
 					});
 				} else {
-					toast(`Couldn't confirm ${t.label} signed in within 2 minutes. Check the Riot Client.`);
+					this.problem(t, `Couldn't confirm ${t.label} signed in within 2 minutes. Check the Riot Client.`);
 				}
+				break;
+			}
+			case "needs-update":
+			case "needs-player": {
+				this.endTrack(t);
+				this.closePanel(t);
+				const name = gameInfo(t.game)?.name ?? "The game";
+				const update = e.status === "needs-update";
+				this.problem(t, update ? `${name} needs an update` : `${name} needs something from you first`, {
+					description: `Signed in as ${t.label}. ${update ? "Update and start it in the Riot Client." : "Open the Riot Client to continue."}`,
+				});
 				break;
 			}
 			case "launch-refused": {
 				this.endTrack(t);
 				this.closePanel(t);
 				const name = gameInfo(t.game)?.name ?? "the game";
-				toast.warning(`The Riot Client didn't start ${name}`, {
+				this.problem(t, `The Riot Client didn't start ${name}`, {
 					description: `It refused the launch request${e.httpStatus ? ` (HTTP ${e.httpStatus})` : ""}. Start ${name} from the Riot Client.`,
 				});
 				break;
@@ -449,8 +474,11 @@ class AppStore {
 
 	/** Riot confirmed the launch: show it, minimize if wanted, and close the panel shortly after. */
 	private succeed(t: Tracked, status: "signed-in" | "game-starting") {
-		if (t.confirmed) return;
+		// The game can report after the sign-in was already shown on its own.
+		const late = t.confirmed;
+		if (t.settled || (late && status === "signed-in")) return;
 		t.confirmed = true;
+		t.settled = status === "game-starting" || !t.game;
 		clearTimeout(t.quiet);
 		clearTimeout(t.fallback);
 		if (this.ownsPanel(t)) {
@@ -464,7 +492,8 @@ class AppStore {
 			: status === "game-starting"
 				? `${game.name} is starting.`
 				: `Waiting for ${game.name} to start.`;
-		toast.success(`Signed in as ${t.label}`, { description });
+		t.toast = toast.success(`Signed in as ${t.label}`, { id: t.toast, description });
+		if (late) return;
 		setTimeout(() => this.minimize(t), MINIMIZE_DELAY_MS);
 		setTimeout(() => this.closePanel(t), CLOSE_DELAY_MS);
 	}
@@ -477,6 +506,19 @@ class AppStore {
 		else this.closePanel(t);
 	}
 
+	/**
+	 * Says what went wrong with a launch. These can arrive minutes later, when the window is
+	 * already minimized; then the message stays until it's closed or another launch starts.
+	 */
+	private problem(t: Tracked, title: string, options: { description?: string; action?: { label: string; onClick: () => void } } = {}) {
+		this.dismissProblem();
+		this.problemToast = toast.warning(title, {
+			...options,
+			duration: t.minimized ? Infinity : 10_000,
+			closeButton: t.minimized,
+		});
+	}
+
 	private async wrongAccount(t: Tracked, actual: string | null) {
 		await this.refresh();
 		const cur = this.current;
@@ -487,10 +529,8 @@ class AppStore {
 			saved?.label ??
 			(matchesFile || actual === null ? (this.currentAccount?.label ?? cur?.riotId) : undefined) ??
 			"another account";
-		this.dismissWrongToast();
-		this.wrongToast = toast.warning(`Riot signed in as ${name}`, {
+		this.problem(t, `Riot signed in as ${name}`, {
 			description: `Not ${t.label}. The Riot Client used a different session than the one Switcher saved.`,
-			duration: 10_000,
 			action:
 				matchesFile && !saved
 					? {
@@ -504,9 +544,9 @@ class AppStore {
 		});
 	}
 
-	private dismissWrongToast() {
-		if (this.wrongToast !== null) toast.dismiss(this.wrongToast);
-		this.wrongToast = null;
+	private dismissProblem() {
+		if (this.problemToast !== null) toast.dismiss(this.problemToast);
+		this.problemToast = null;
 	}
 
 	private ownsPanel(t: Tracked) {

@@ -13,7 +13,8 @@
 	const from = $derived(journal.from ? (app.accounts.find((a) => a.puuid === journal.from) ?? null) : null);
 	const toLabel = $derived(to?.label ?? journal.toLabel);
 	const fromLabel = $derived(from?.label ?? journal.fromLabel);
-	const game = $derived(gameInfo(journal.game));
+	/** A game that isn't installed must not keep the switch from being finished. */
+	const game = $derived(app.isMissing(journal.game) ? null : gameInfo(journal.game));
 </script>
 
 <div
@@ -44,7 +45,7 @@
 				variant="outline"
 				disabled={app.busy || to.expired}
 				title={game ? `Signs in as ${to.label} and starts ${game.name}` : `Signs in as ${to.label}`}
-				onclick={() => app.perform({ kind: "switch", puuid: to.puuid, game: journal.game })}
+				onclick={() => app.perform({ kind: "switch", puuid: to.puuid, game: game?.id ?? null })}
 			>
 				Finish switch
 			</Button>

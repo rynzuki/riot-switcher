@@ -111,9 +111,10 @@ pub struct Snapshot {
     accounts: Vec<Account>,
     current: Option<Identity>,
     riot_running: bool,
-    /// A client the user would notice closing (see `riot::client_open`).
+    /// A client the user would notice closing (see `riot::Running`).
     client_open: bool,
-    running_game: Option<&'static str>,
+    running_games: Vec<&'static str>,
+    not_installed: Vec<Game>,
     client_path: Option<String>,
     profiles_dir: String,
     settings: Settings,
@@ -127,8 +128,8 @@ pub struct Snapshot {
 
 /// Emitted as `launch-status` while a launch is tracked. `run` is the session
 /// generation `switch_account` returned, so the page can ignore stale runs.
-/// `status`: "signed-in" | "game-starting" | "wrong-account" | "timed-out" |
-/// "launch-refused".
+/// `status`: "signed-in" | "game-starting" | "needs-update" | "needs-player" |
+/// "wrong-account" | "timed-out" | "launch-refused".
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchEvent {
@@ -140,7 +141,8 @@ pub struct LaunchEvent {
     pub http_status: Option<u16>,
 }
 
-/// Prefix the frontend recognises to offer "close the game and continue".
+/// Prefix the frontend recognises to offer "close the game and continue",
+/// followed by the names of the running games, separated by `|`.
 const GAME_RUNNING: &str = "GAME_RUNNING:";
 
 /// Prefix the frontend recognises to offer "close the Riot Client and continue"
@@ -155,21 +157,24 @@ fn progress(app: &AppHandle, step: u8) {
 }
 
 fn check_game(force: bool) -> Result<(), String> {
-    match riot::running_game() {
-        Some(g) if !force => Err(format!("{GAME_RUNNING}{g}")),
-        _ => Ok(()),
+    let games = riot::running().games;
+    if force || games.is_empty() {
+        return Ok(());
     }
+    Err(format!("{GAME_RUNNING}{}", games.join("|")))
 }
 
 #[tauri::command(async)]
 pub fn get_state(st: State<'_, AppState>) -> Snapshot {
     let p = &st.paths;
+    let running = riot::running();
     Snapshot {
         accounts: p.accounts(),
         current: p.current(),
-        riot_running: riot::riot_running(),
-        client_open: riot::client_open(),
-        running_game: riot::running_game(),
+        riot_running: running.any,
+        client_open: running.client,
+        running_games: running.games,
+        not_installed: riot::not_installed(),
         client_path: riot::client_path().map(|p| p.display().to_string()),
         profiles_dir: p.profiles.display().to_string(),
         settings: p.settings(),
@@ -221,6 +226,13 @@ pub fn switch_account(
             target.label
         ));
     }
+    // Before anything is closed or swapped for a game that can't start.
+    if let Some(g) = game.filter(|g| riot::not_installed().contains(g)) {
+        return Err(format!(
+            "{} isn't installed. Get it in the Riot Client first.",
+            g.name()
+        ));
+    }
 
     let current = p.current();
     let already_signed_in = current.as_ref().is_some_and(|c| c.puuid == puuid);
@@ -230,11 +242,12 @@ pub fn switch_account(
     // Every launch gets its own generation, even without a swap, so events
     // from an earlier launch can be told apart from this one's.
     let generation = st.next_session();
+    let product = game.map_or("the client only", Game::product);
     let _journal = if already_signed_in {
-        log::info!("Launching {} again", redact::id(&puuid));
+        log::info!("Launching {} again, {product}", redact::id(&puuid));
         None
     } else {
-        log::info!("Switching to {}", redact::id(&puuid));
+        log::info!("Switching to {}, {product}", redact::id(&puuid));
         let from_label = current.as_ref().map(|c| {
             p.account(&c.puuid)
                 .map_or_else(|| c.riot_id.clone(), |a| a.label)
@@ -317,6 +330,8 @@ fn event_fields(
             actual => ("signed-in", actual, None),
         },
         LaunchStatus::GameStarting => ("game-starting", None, None),
+        LaunchStatus::NeedsUpdate => ("needs-update", None, None),
+        LaunchStatus::NeedsPlayer => ("needs-player", None, None),
         LaunchStatus::TimedOut => ("timed-out", None, None),
         LaunchStatus::LaunchRefused(s) => ("launch-refused", None, Some(s)),
     }
@@ -377,9 +392,10 @@ impl Tracker {
             },
         );
         match status {
-            "wrong-account" | "timed-out" => self.ask_for_attention(),
             "signed-in" => self.schedule_compat_check(),
-            _ => {}
+            "game-starting" => {}
+            // Everything else needs the user.
+            _ => self.ask_for_attention(),
         }
     }
 
@@ -486,7 +502,7 @@ pub fn begin_add_account(
     check_game(force)?;
     // Adding closes the client and signs it out, so an open client gets a
     // question of its own. Agreeing to close a game covers the client too.
-    if !force && !close_client && riot::client_open() {
+    if !force && !close_client && riot::running().client {
         return Err(CLIENT_RUNNING.to_string());
     }
     st.next_session();
@@ -672,10 +688,16 @@ pub fn diagnostics_report(app: AppHandle, st: State<'_, AppState>) -> String {
         "Riot Client found: {}",
         riot::client_path().is_some()
     ));
-    line(format!("Riot running: {}", riot::riot_running()));
+    let running = riot::running();
+    let or_none = |names: Vec<&str>| match names.is_empty() {
+        true => "none".to_string(),
+        false => names.join(", "),
+    };
+    line(format!("Riot running: {}", running.any));
+    line(format!("Games running: {}", or_none(running.games)));
     line(format!(
-        "Game running: {}",
-        riot::running_game().unwrap_or("none")
+        "Games not installed: {}",
+        or_none(riot::not_installed().into_iter().map(Game::name).collect())
     ));
     line(format!(
         "Accounts: {} ({expired} need signing in again), recently removed: {}",
@@ -744,6 +766,14 @@ mod tests {
         assert_eq!(
             fields(LaunchStatus::LaunchRefused(409)),
             ("launch-refused", None, Some(409))
+        );
+        assert_eq!(
+            fields(LaunchStatus::NeedsUpdate),
+            ("needs-update", None, None)
+        );
+        assert_eq!(
+            fields(LaunchStatus::NeedsPlayer),
+            ("needs-player", None, None)
         );
     }
 

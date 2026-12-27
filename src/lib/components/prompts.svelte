@@ -1,6 +1,7 @@
 <!-- The questions a switch or an add can stop on: an unsaved signed-in account, a running game, and (adding only) an open Riot Client. -->
 <script lang="ts">
 	import { app } from "$lib/app.svelte";
+	import { listNames } from "$lib/games";
 	import * as AlertDialog from "$lib/components/ui/alert-dialog/index.js";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import AccountAvatar from "./account-avatar.svelte";
@@ -12,6 +13,8 @@
 	const unsavedClosesClient = $derived(isAdd && (app.snap?.clientOpen ?? false));
 	const cur = $derived(app.current);
 	const game = $derived(app.gamePrompt);
+	const gameNames = $derived(listNames(game?.games ?? []));
+	const several = $derived((game?.games.length ?? 0) > 1);
 	const client = $derived(app.clientPrompt);
 	const clientReauth = $derived(client?.action.kind === "add" ? client.action.reauth : null);
 	/** The signed-in account, when it's saved and so survives the add. */
@@ -66,17 +69,17 @@
 <AlertDialog.Root open={game !== null} onOpenChange={(o) => !o && (app.gamePrompt = null)}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>{game?.game} is running</AlertDialog.Title>
+			<AlertDialog.Title>{gameNames} {several ? "are" : "is"} running</AlertDialog.Title>
 			<AlertDialog.Description>
 				{game?.action.kind === "add"
-					? "Adding an account closes it and the Riot Client."
-					: "Switching closes it."} If you're in a match, you'll leave it, which can count as a dodge or AFK.
+					? `Adding an account closes ${several ? "them" : "it"} and the Riot Client.`
+					: `Switching closes ${several ? "them" : "it"}.`} If you're in a match, you'll leave it, which can count as a dodge or AFK.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<Button variant="outline" onclick={() => (app.gamePrompt = null)}>Keep playing</Button>
 			<Button variant="destructive" onclick={() => game && app.perform(game.action, { ...game.opts, force: true })}>
-				Close {game?.game} and continue
+				Close {several ? "them" : gameNames} and continue
 			</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

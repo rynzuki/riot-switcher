@@ -35,10 +35,14 @@ export const GAMES: GameInfo[] = [
 		id: "tft",
 		name: "Teamfight Tactics",
 		short: "TFT",
-		sub: "Opens in the League client",
+		sub: "Auto battler",
 		icon: CrownIcon,
 		accent: "#5fd3c4",
 	},
 ];
 
 export const gameInfo = (id: Game | null) => GAMES.find((g) => g.id === id) ?? null;
+
+/** "A", "A and B" or "A, B and C". */
+export const listNames = (names: string[]) =>
+	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

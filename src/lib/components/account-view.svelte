@@ -25,14 +25,23 @@
 	const fromLabel = $derived(app.currentAccount?.label ?? app.current?.riotId ?? null);
 	const noClient = $derived(app.snap !== null && !app.snap.clientPath);
 	const blocked = $derived(acc.expired || noClient);
+	const missing = $derived(app.isMissing(app.game));
 	/** The route line says what happens; a second line only appears when something blocks it. */
 	const blocker = $derived(
-		noClient ? "Riot Client not found" : acc.expired ? "Session expired, sign in again to switch" : null
+		noClient
+			? "Riot Client not found"
+			: acc.expired
+				? "Session expired, sign in again to switch"
+				: missing
+					? "Not installed, get it in the Riot Client"
+					: null
 	);
 	/** The long form, kept as a tooltip on the route for anyone who wants the detail. */
 	const explainer = $derived.by(() => {
 		if (noClient) return "The Riot Client isn't installed, or isn't where Riot's install list says it is.";
 		if (acc.expired) return `Sign in to ${acc.label} again before you can switch to it.`;
+		if (missing)
+			return `${game.name} isn't installed on this PC. Choose Riot Client only to ${signedIn ? "open the client" : `sign in as ${acc.label}`} and install it there.`;
 		if (signedIn) return `You're already signed in as ${acc.label}. ${game.name} starts right away.`;
 		if (fromLabel) return `Closes the Riot Client, saves ${fromLabel}'s session, signs in as ${acc.label} and starts ${game.name}.`;
 		return `Signs in as ${acc.label} and starts ${game.name}.`;
@@ -56,7 +65,7 @@
 	// row), an open dialog or a running switch.
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-		if (blocked || keysInert(e.target)) return;
+		if (blocked || missing || keysInert(e.target)) return;
 		// The filter hides this account: Enter must not play something that isn't on screen.
 		if (!app.visibleAccounts.some((a) => a.puuid === acc.puuid)) return;
 		const t = e.target as HTMLElement | null;
@@ -133,7 +142,13 @@
 			</div>
 			<div role="radiogroup" aria-label="Game" class="flex flex-col gap-2" data-enter-plays tabindex="-1" onkeydown={onGameKey}>
 				{#each GAMES as g (g.id)}
-					<GameCard game={g} selected={app.game === g.id} disabled={app.busy} onclick={() => app.pickGame(g.id)} />
+					<GameCard
+						game={g}
+						selected={app.game === g.id}
+						disabled={app.busy}
+						missing={app.isMissing(g.id)}
+						onclick={() => app.pickGame(g.id)}
+					/>
 				{/each}
 			</div>
 		</div>
@@ -176,7 +191,7 @@
 			<Button variant="outline" disabled={blocked} onclick={() => play(false)}>
 				<MonitorIcon class="text-muted-foreground" /> Riot Client only
 			</Button>
-			<Button class="pr-2" disabled={blocked} onclick={() => play(true)}>
+			<Button class="pr-2" disabled={blocked || missing} onclick={() => play(true)}>
 				<PlayIcon />
 				{signedIn ? "Play" : "Switch & play"}
 				<kbd class="ml-1 grid h-5 place-items-center rounded bg-white/15 px-1.5" title="Enter">

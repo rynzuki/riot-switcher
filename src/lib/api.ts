@@ -43,7 +43,16 @@ export interface Journal {
 	startedAt: number;
 }
 
-export type LaunchStatus = "signed-in" | "game-starting" | "wrong-account" | "timed-out" | "launch-refused";
+export type LaunchStatus =
+	| "signed-in"
+	| "game-starting"
+	/** The game isn't up to date. Riot's client takes it from here; Switcher doesn't start it later. */
+	| "needs-update"
+	/** Riot wants something from the player first, such as accepting new terms. */
+	| "needs-player"
+	| "wrong-account"
+	| "timed-out"
+	| "launch-refused";
 
 /** Payload of the `launch-status` event. `run` matches what `switchAccount` returned. */
 export interface LaunchEvent {
@@ -61,7 +70,10 @@ export interface Snapshot {
 	riotRunning: boolean;
 	/** A Riot or League client is open (leftover crash handlers don't count). */
 	clientOpen: boolean;
-	runningGame: string | null;
+	/** Names of every running game. */
+	runningGames: string[];
+	/** Games that certainly aren't on this PC. */
+	notInstalled: Game[];
 	clientPath: string | null;
 	profilesDir: string;
 	settings: Settings;
@@ -70,7 +82,7 @@ export interface Snapshot {
 	compatWarning: string | null;
 }
 
-/** Backend error prefix meaning "a game is running, confirm before closing it". */
+/** Backend error prefix meaning "games are running, confirm before closing them". Their names follow, split by `|`. */
 export const GAME_RUNNING = "GAME_RUNNING:";
 
 /** Backend error prefix meaning "the Riot Client is open, confirm before closing it" (adding only). */

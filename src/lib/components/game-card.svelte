@@ -5,8 +5,16 @@
 		game,
 		selected,
 		disabled,
+		missing,
 		onclick,
-	}: { game: GameInfo; selected: boolean; disabled: boolean; onclick: () => void } = $props();
+	}: {
+		game: GameInfo;
+		selected: boolean;
+		disabled: boolean;
+		/** Not installed. The row stays selectable; the action bar says why it can't start. */
+		missing: boolean;
+		onclick: () => void;
+	} = $props();
 	const Icon = $derived(game.icon);
 </script>
 
@@ -26,7 +34,13 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span class="block text-sm font-semibold">{game.name}</span>
-		<span class="text-muted-foreground block truncate text-xs">{game.sub}</span>
+		{#if missing}
+			<span class="text-muted-foreground flex items-center gap-1.5 text-xs">
+				<span class="bg-faint-foreground size-[7px] shrink-0 rounded-full"></span>Not installed
+			</span>
+		{:else}
+			<span class="text-muted-foreground block truncate text-xs">{game.sub}</span>
+		{/if}
 	</span>
 	<span
 		class="grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]

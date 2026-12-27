@@ -134,7 +134,7 @@ pub fn run() {
             std::thread::spawn(move || {
                 let st = handle.state::<AppState>();
                 let Ok(_busy) = st.busy.lock() else { return };
-                if !riot::riot_running()
+                if !riot::running().any
                     && let Err(e) = st.paths.save_current(false, None)
                 {
                     log::warn!(
