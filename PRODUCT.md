@@ -30,7 +30,9 @@ Used alongside the Riot Client and the games themselves. A switch closes the Rio
 - Add account: signs in through the Riot Client with "Stay signed in", then saves the session.
 - Switch & play, or switch to the Riot Client only; prompt to save an unsaved signed-in account before switching.
 - Keyboard flow: type to filter accounts, ArrowUp/Down to move, Ctrl+1..9 to pick the nth visible account, Enter to play, Escape to clear.
-- Launch outcome: after a switch the progress panel and toasts report signed in, game starting, wrong account (Riot signed in someone else) or not confirmed within 2 minutes.
+- Launch outcome: after a switch the progress panel and toasts report signed in, game starting, needs an update, needs something from the player first, refused, wrong account (Riot signed in someone else) or not confirmed within 2 minutes.
+- Switcher only starts games that are ready. It never waits for an update or starts a game afterwards; that belongs to the Riot Client and the player.
+- A game that isn't installed says so on its row and blocks Play. "Riot Client only" still works.
 - The Riot Client is asked to quit through its local API before anything is force-closed.
 - Remove keeps an account in Recently removed for 7 days (Undo toast, Restore or Delete now in Settings); Delete permanently skips that.
 - Interrupted switches are settled at the next start from the live state; a banner (Finish switch, Back to the previous account, Dismiss) appears only when the user has to choose.
@@ -40,7 +42,7 @@ Used alongside the Riot Client and the games themselves. A switch closes the Rio
 - A compatibility warning appears only after repeated signs that a Riot Client update changed the session format.
 - Auto-updates from GitHub releases: an update card, a what's-new dialog, an installing state and an update row in Settings.
 - Settings include keeping the app open after launch, opening the profiles folder, Recently removed, and a Diagnostics row that copies a scrubbed local report to the clipboard. Nothing is uploaded.
-- Games: `league`, `valorant`, `tft`.
+- Games: `league`, `valorant`, `tft`. Each is its own Riot product; TFT left the League client on 4 November 2026.
 
 ## Brand Commitments
 

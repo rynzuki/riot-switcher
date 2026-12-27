@@ -41,14 +41,18 @@ click: pick the account, pick the game, press <kbd>Enter</kbd>.
 - **No passwords, ever.** Switcher only keeps each account's own Riot Client "Stay signed in" session, on your PC.
 - **Says what it will do before it does it.** The action bar spells out the route ("Main → Alt · VALORANT") and every
   step, and a switch shows live progress.
-- **Remembers a game per account.** Your VALORANT account opens VALORANT, your League account opens League.
-- **Safe around running games.** Asks before closing a game that's still running, and offers to save an unsaved
-  signed-in account before switching away from it.
+- **Remembers a game per account.** Your VALORANT account opens VALORANT, your League account opens League, and your TFT
+  account opens TFT in its own client.
+- **Safe around running games.** Asks before closing a game that's still running, names every game it would close, and
+  offers to save an unsaved signed-in account before switching away from it.
+- **Only starts games that are ready.** A game that isn't installed says so before anything is closed. If a game needs an
+  update, Switcher tells you and leaves the update to the Riot Client.
 - **Notices expired sessions.** If Riot signs an account out, Switcher flags it and asks you to sign in once more.
 - **Keyboard first.** Start typing to filter accounts, use the arrow keys or <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd>
   to pick one, and press <kbd>Enter</kbd> to play.
 - **Tells you how the launch went.** After a switch Switcher follows the Riot Client and reports whether the account
-  signed in and the game started, or whether Riot signed in a different account or never confirmed.
+  signed in and the game started, whether the game needs something first, or whether Riot signed in a different account
+  or never confirmed.
 - **Closes the Riot Client politely.** It asks the client to quit through its local API first and only force-closes
   what's still running after that.
 - **Undo for removals.** A removed account stays in Recently removed for 7 days, with Undo right after and Restore in
@@ -109,13 +113,14 @@ A few things that were more interesting than they look:
   ([`fsx.rs`](src-tauri/src/fsx.rs), with tests for locked files and interrupted swaps).
 - **Identity without the network.** The signed-in Riot ID is read by decoding the payload of the `id_token` JWT in the
   client's session file. Nothing is verified or sent anywhere ([`session.rs`](src-tauri/src/session.rs)).
-- **Launching straight into the game.** `--launch-product` alone isn't enough after a swap: the client reads it before
-  it has finished signing in and only shows the game's page. Switcher finds the client's local HTTPS API through its
-  lockfile, waits until it reports a signed-in session, and asks it to start the game unless it already has
-  ([`riot.rs`](src-tauri/src/riot.rs)).
+- **Launching straight into the game.** `--launch-product` alone isn't enough: the client only opens the game's page.
+  Switcher finds the client's local HTTPS API through its lockfile, waits until it reports a signed-in session, and asks
+  it to start the game unless it already has. The client usually answers only once the game is up, so Switcher sends one
+  request and waits for it instead of asking again ([`riot.rs`](src-tauri/src/riot.rs)).
 - **Expired-session detection.** After a switch a background watcher checks the session file for 90 seconds. If the
-  client throws it away, the account is flagged and the UI asks for a fresh sign-in. A generation counter stops stale
-  watchers from misfiring after the next switch ([`commands.rs`](src-tauri/src/commands.rs)).
+  client throws it away, the account is flagged and the UI asks for a fresh sign-in. A file that is there but can't be
+  read isn't a sign-out: it means Riot changed the format, and Switcher warns about that instead. A generation counter
+  stops stale watchers from misfiring after the next switch ([`commands.rs`](src-tauri/src/commands.rs)).
 - **Naming the program that holds a file.** Brief locks are retried first. If a swap still fails, Switcher asks the
   Windows Restart Manager which processes have files under the session folder open, so the error can say
   "OneDrive.exe" rather than "access denied" ([`locks.rs`](src-tauri/src/locks.rs), [`fsx.rs`](src-tauri/src/fsx.rs)).
