@@ -27,11 +27,26 @@
 		}
 	});
 
-	// Poll faster while waiting for the sign-in.
+	// Poll faster while waiting for the sign-in. A sign-in without "Stay signed in" never
+	// shows up as the current account, so ask for that separately. Twice in a row, because
+	// the client can be signed in a moment before it saves the session.
 	$effect(() => {
 		if (!ready) return;
-		const t = setInterval(() => app.refresh(), 1500);
-		return () => clearInterval(t);
+		let open = true;
+		let asking = false;
+		let notKept = 0;
+		const t = setInterval(async () => {
+			app.refresh();
+			if (asking || app.current) return;
+			asking = true;
+			notKept = (await api.signInNotKept().catch(() => false)) ? notKept + 1 : 0;
+			asking = false;
+			if (open && !app.current && phase !== "saving") phase = notKept > 1 ? "not-remembered" : "waiting";
+		}, 1500);
+		return () => {
+			open = false;
+			clearInterval(t);
+		};
 	});
 
 	// The session was cleared before the client opened, so any signed-in

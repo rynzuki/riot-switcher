@@ -87,6 +87,8 @@ export const api = {
 		invoke<number>("switch_account", { puuid, game, saveCurrent, force }),
 	beginAdd: (saveCurrent: boolean, force: boolean, closeClient: boolean) =>
 		invoke<void>("begin_add_account", { saveCurrent, force, closeClient }),
+	/** While adding: someone signed in without "Stay signed in", so there's nothing to save. */
+	signInNotKept: () => invoke<boolean>("sign_in_not_kept"),
 	openRiotClient: () => invoke<void>("open_riot_client"),
 	rename: (puuid: string, label: string) => invoke<void>("rename_account", { puuid, label }),
 	setGame: (puuid: string, game: Game | null, remember: boolean) =>

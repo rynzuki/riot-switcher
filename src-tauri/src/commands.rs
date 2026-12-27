@@ -2,16 +2,17 @@
 //! (`async` attribute) so the window stays responsive.
 
 use crate::{
-    compat, fsx,
+    compat::{self, Check},
+    fsx,
     journal::{self, Journal},
     redact,
     riot::{self, Game, LaunchStatus},
     session::{Identity, SESSION_FILE},
-    store::{Account, Paths, Settings, Trashed, now_ms},
+    store::{self, Account, Paths, Settings, Trashed, now_ms},
 };
 use serde::Serialize;
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -73,19 +74,20 @@ pub struct CompatState {
 impl CompatState {
     const WARN_AFTER: u32 = 2;
 
-    /// Records one judged check (`None` = the file looked fine).
-    fn record(&mut self, result: Option<&'static str>) {
-        self.checks += 1;
+    fn record(&mut self, result: Check) {
         match result {
-            Some(r) => {
+            // Says nothing about the format, so it doesn't end a streak either.
+            Check::NotJudged => return,
+            Check::Failed(r) => {
                 self.failures += 1;
                 self.reason = Some(r);
             }
-            None => {
+            Check::Passed => {
                 self.failures = 0;
                 self.reason = None;
             }
         }
+        self.checks += 1;
     }
 
     fn warning(&self) -> Option<String> {
@@ -260,7 +262,7 @@ pub fn switch_account(
         p.save_current(save_current, None)?;
         journal::step(&p.journal, 2);
         progress(&app, 2);
-        fsx::replace_dir(Some(&p.snapshot(&puuid)), &p.riot_data, Some(SESSION_FILE))
+        store::copy_session(&p.snapshot(&puuid), &p.riot_data)
             .map_err(|e| format!("Couldn't load the saved session: {e}"))?;
         journal::step(&p.journal, 3);
     }
@@ -273,8 +275,6 @@ pub fn switch_account(
         run: generation,
         puuid: puuid.clone(),
         game,
-        // Judged later by the compat canary: a kept session should stay readable.
-        remembered: p.current().is_some_and(|c| c.remembered),
     };
     let still_current = tracker.still_current();
     riot::launch(
@@ -283,10 +283,7 @@ pub fn switch_account(
         Some(Box::new(still_current)),
     )?;
 
-    target.last_used = now_ms();
-    if target.remember_game {
-        target.game = game;
-    }
+    target.launched(game, now_ms());
     // The switch itself worked; a stale "last used" isn't worth failing it.
     if let Err(e) = p.write(&target) {
         log::warn!(
@@ -301,7 +298,9 @@ pub fn switch_account(
 
 /// How long after an unidentified sign-in the session file is trusted to say who it is.
 const FILE_IDENTITY_DELAY: Duration = Duration::from_secs(5);
-/// How long after sign-in the compat canary judges the session file.
+/// How long after sign-in the compat canary judges the session file, and how
+/// long after a failure it looks again. Two failures in one launch are enough
+/// to warn, since many people only launch once before closing Switcher.
 const COMPAT_DELAY: Duration = Duration::from_secs(15);
 
 /// Maps a tracking result to the event's `status`, `actualPuuid` and
@@ -332,7 +331,6 @@ struct Tracker {
     run: u64,
     puuid: String,
     game: Option<Game>,
-    remembered: bool,
 }
 
 impl Tracker {
@@ -396,32 +394,37 @@ impl Tracker {
     }
 
     /// A while after sign-in, checks that the session file still looks like
-    /// what Switcher can swap. Only a session that should be kept can be judged.
+    /// what Switcher can swap. A failure is checked once more, in case the
+    /// client was just writing the file.
     fn schedule_compat_check(&self) {
-        if !self.remembered {
-            return;
-        }
         let (paths, compat, current) = (
             self.paths.clone(),
             self.compat.clone(),
             self.still_current(),
         );
         thread::spawn(move || {
-            thread::sleep(COMPAT_DELAY);
-            if !current() {
-                return;
-            }
-            // No file yet can't be judged; leave the streak as it is.
-            let Ok(text) = fs::read_to_string(paths.riot_data.join(SESSION_FILE)) else {
-                return;
-            };
-            let result = compat::check(Some(&text), true);
-            match result {
-                Some(r) => log::warn!("Session file check failed: {r}"),
-                None => log::info!("Session file check passed"),
-            }
-            if let Ok(mut c) = compat.lock() {
-                c.record(result);
+            for _ in 0..CompatState::WARN_AFTER {
+                thread::sleep(COMPAT_DELAY);
+                if !current() {
+                    return;
+                }
+                let result = match fs::read_to_string(paths.riot_data.join(SESSION_FILE)) {
+                    Ok(text) => compat::check(&text),
+                    // No file yet can't be judged; leave the streak as it is.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+                    Err(_) => Check::Failed("The Riot session file can't be read."),
+                };
+                match result {
+                    Check::Passed => log::info!("Session file check passed"),
+                    Check::NotJudged => log::info!("Session file check skipped: signed out"),
+                    Check::Failed(r) => log::warn!("Session file check failed: {r}"),
+                }
+                if let Ok(mut c) = compat.lock() {
+                    c.record(result);
+                }
+                if !matches!(result, Check::Failed(_)) {
+                    return;
+                }
             }
         });
     }
@@ -445,6 +448,9 @@ fn watch_for_sign_out(app: AppHandle, st: &AppState, generation: u64, puuid: Str
             match paths.current() {
                 Some(id) if id.puuid == puuid => misses = 0,
                 Some(_) => return,
+                // Still there but unreadable isn't a sign-out. The session file
+                // check looks into that.
+                None if !paths.signed_out() => misses = 0,
                 // Two misses in a row so a half-written file doesn't count.
                 None => {
                     misses += 1;
@@ -487,12 +493,20 @@ pub fn begin_add_account(
     log::info!("Adding an account");
     riot::stop_all()?;
     p.save_current(save_current, None)?;
-    fsx::replace_dir(None, &p.riot_data, None)
+    fsx::replace_dir(None, &p.riot_data, None, &[])
         .map_err(|e| format!("Couldn't clear the session: {e}"))?;
     // The live session is a fresh one now; an older interrupted switch no
     // longer describes it.
     st.clear_interrupted();
     riot::launch(None, None, None)
+}
+
+/// While adding: someone signed in without ticking "Stay signed in". The client
+/// then writes nothing about the account to its session file, so only asking
+/// it tells this apart from nobody having signed in yet.
+#[tauri::command(async)]
+pub fn sign_in_not_kept(st: State<'_, AppState>) -> bool {
+    st.paths.signed_out() && riot::signed_in()
 }
 
 /// Reopens the Riot Client without touching the session (e.g. the user closed it while adding).
@@ -755,15 +769,20 @@ mod tests {
     fn compat_warns_after_two_failures_in_a_row() {
         let mut c = CompatState::default();
         assert_eq!(c.describe(), "not checked yet");
-        c.record(Some("changed"));
+        c.record(Check::NotJudged);
+        assert_eq!(c.describe(), "not checked yet");
+        c.record(Check::Failed("changed"));
         assert_eq!(c.warning(), None);
-        c.record(None);
-        c.record(Some("changed"));
+        c.record(Check::Passed);
+        c.record(Check::Failed("changed"));
         assert_eq!(c.warning(), None);
-        c.record(Some("changed"));
+        // Being signed out in between neither counts nor clears the streak.
+        c.record(Check::NotJudged);
+        assert_eq!(c.warning(), None);
+        c.record(Check::Failed("changed"));
         assert_eq!(c.warning().as_deref(), Some("changed"));
         assert!(c.describe().contains("2 failure(s)"));
-        c.record(None);
+        c.record(Check::Passed);
         assert_eq!(c.warning(), None);
         assert!(c.describe().starts_with("ok"));
     }

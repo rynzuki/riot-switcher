@@ -161,6 +161,7 @@ pub fn run() {
             commands::save_current,
             commands::switch_account,
             commands::begin_add_account,
+            commands::sign_in_not_kept,
             commands::open_riot_client,
             commands::rename_account,
             commands::set_account_game,

@@ -107,6 +107,11 @@ pub fn running_game() -> Option<&'static str> {
     })
 }
 
+/// The client says someone is signed in. False when it can't be asked.
+pub fn signed_in() -> bool {
+    local_api::signed_in()
+}
+
 fn client_running() -> bool {
     processes().is_ok_and(|s| {
         s.processes()
@@ -300,6 +305,10 @@ mod local_api {
                         .any(|s| s.get("productId").and_then(|p| p.as_str()) == Some(product))
                 })
         }
+    }
+
+    pub fn signed_in() -> bool {
+        Api::connect().is_some_and(|api| api.signed_in())
     }
 
     /// Endpoints that ask the client to quit, newest first. Which one exists

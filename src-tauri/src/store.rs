@@ -7,10 +7,19 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+/// Where games started by the client keep status files while they run. Not part
+/// of the sign-in, and a leftover one could make a dead game look alive.
+const RUNTIME_DIR: &str = "Sessions";
+
+/// Copies a session folder over another one (see `fsx::replace_dir`).
+pub fn copy_session(from: &Path, to: &Path) -> io::Result<()> {
+    fsx::replace_dir(Some(from), to, Some(SESSION_FILE), &[RUNTIME_DIR])
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +38,17 @@ pub struct Account {
     /// Riot signed this account out; its saved session no longer works.
     #[serde(default)]
     pub expired: bool,
+}
+
+impl Account {
+    /// Notes a launch. Opening only the Riot Client says nothing about which
+    /// game the account usually plays, so the remembered one stays.
+    pub fn launched(&mut self, game: Option<Game>, now: u64) {
+        self.last_used = now;
+        if self.remember_game && game.is_some() {
+            self.game = game;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -295,6 +315,15 @@ impl Paths {
         session::read_identity(&self.riot_data)
     }
 
+    /// The live session was thrown away. A file that is there but can't be read
+    /// (in use, or a format Switcher doesn't know) doesn't count.
+    pub fn signed_out(&self) -> bool {
+        match fs::read_to_string(self.riot_data.join(SESSION_FILE)) {
+            Ok(text) => session::signed_out(&text),
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        }
+    }
+
     /// Copies the live session into its account folder. Riot rotates its
     /// tokens, so this keeps the saved copy working. With `create`, an
     /// account that isn't saved yet gets added (named `label` or its Riot ID).
@@ -303,7 +332,21 @@ impl Paths {
         create: bool,
         label: Option<String>,
     ) -> Result<Option<Account>, String> {
-        let Some(id) = self.current() else {
+        // "Nobody is signed in" and "can't look right now" must not be mixed up:
+        // the caller goes on to replace the live session, saved or not.
+        let id = match fsx::read_retry(&self.riot_data.join(SESSION_FILE)) {
+            Ok(text) => session::parse_identity(&text),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                ) =>
+            {
+                None
+            }
+            Err(e) => return Err(format!("Couldn't save the session: {e}")),
+        };
+        let Some(id) = id else {
             return Ok(None);
         };
         let mut acc = match self.account(&id.puuid) {
@@ -320,12 +363,8 @@ impl Paths {
             },
             None => return Ok(None),
         };
-        fsx::replace_dir(
-            Some(&self.riot_data),
-            &self.snapshot(&id.puuid),
-            Some(SESSION_FILE),
-        )
-        .map_err(|e| format!("Couldn't save the session: {e}"))?;
+        copy_session(&self.riot_data, &self.snapshot(&id.puuid))
+            .map_err(|e| format!("Couldn't save the session: {e}"))?;
         // The copy is slow; a rename or game choice saved meanwhile wins over
         // the meta read before it.
         if let Some(fresh) = self.account(&id.puuid) {
@@ -448,7 +487,7 @@ impl Paths {
             if !is_account_dir_name(&puuid) || !data.join(SESSION_FILE).exists() {
                 continue;
             }
-            if fsx::replace_dir(Some(&data), &self.snapshot(&puuid), Some(SESSION_FILE)).is_ok() {
+            if copy_session(&data, &self.snapshot(&puuid)).is_ok() {
                 let _ = self.create_account(&Account {
                     riot_id: s("RiotId"),
                     label: s("Label"),
@@ -506,14 +545,15 @@ mod tests {
         fs::create_dir_all(dir.join("Sessions")).unwrap();
         fs::write(
             dir.join(SESSION_FILE),
-            format!("psl:\n    authorization:\n        riot-client:\n            id_token: \"{token}\"\nriot-login:\n    persist: true\n"),
+            format!("psl:\n    authorization:\n        riot-client:\n            id_token: \"{token}\"\n            refresh_token: \"r\"\n"),
         )
         .unwrap();
-        fs::write(dir.join("Sessions").join("owner"), puuid).unwrap();
+        fs::write(dir.join("owner"), puuid).unwrap();
+        fs::write(dir.join("Sessions").join("heartbeat.json"), puuid).unwrap();
     }
 
     fn owner(dir: &Path) -> String {
-        fs::read_to_string(dir.join("Sessions").join("owner")).unwrap()
+        fs::read_to_string(dir.join("owner")).unwrap()
     }
 
     fn account(puuid: &str, label: &str) -> Account {
@@ -534,6 +574,34 @@ mod tests {
         let s = sandbox("no-session");
         assert!(s.paths.save_current(true, None).unwrap().is_none());
         assert!(s.paths.accounts().is_empty());
+    }
+
+    /// A virus scanner holding the session file must not make a switch throw
+    /// the session away unsaved.
+    #[test]
+    fn save_current_waits_for_a_held_file_and_says_so_if_it_stays_held() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let s = sandbox("held");
+        sign_in(&s.paths.riot_data, "puuid-a", "Alpha");
+        let hold = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(s.paths.riot_data.join(SESSION_FILE))
+                .unwrap()
+        };
+        let brief = hold();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(brief);
+        });
+        assert!(s.paths.save_current(true, None).unwrap().is_some());
+        release.join().unwrap();
+
+        let held = hold();
+        let err = s.paths.save_current(true, None).unwrap_err();
+        drop(held);
+        assert!(err.contains("session folder"), "{err}");
     }
 
     #[test]
@@ -602,11 +670,78 @@ mod tests {
             ("puuid-a", "puuid-b"),
         ] {
             p.save_current(false, None).unwrap();
-            fsx::replace_dir(Some(&p.snapshot(to)), &p.riot_data, Some(SESSION_FILE)).unwrap();
+            copy_session(&p.snapshot(to), &p.riot_data).unwrap();
             assert_eq!(p.current().unwrap().puuid, to);
             assert_eq!(owner(&p.riot_data), to);
             assert_eq!(owner(&p.snapshot(from)), from);
             assert_eq!(owner(&p.snapshot(to)), to);
+        }
+    }
+
+    /// Running games keep status files in the session folder. They stay out of
+    /// saved copies, and out of the live folder when an older copy has them.
+    #[test]
+    fn status_files_of_running_games_are_never_copied() {
+        let s = sandbox("runtime-dir");
+        let p = &s.paths;
+        sign_in(&p.riot_data, "puuid-a", "Alpha");
+        p.save_current(true, None).unwrap();
+        assert_eq!(owner(&p.snapshot("puuid-a")), "puuid-a");
+        assert!(!p.snapshot("puuid-a").join(RUNTIME_DIR).exists());
+
+        // A copy saved by 0.4.3 or earlier.
+        sign_in(&p.snapshot("puuid-b"), "puuid-b", "Bravo");
+        copy_session(&p.snapshot("puuid-b"), &p.riot_data).unwrap();
+        assert_eq!(p.current().unwrap().puuid, "puuid-b");
+        assert!(!p.riot_data.join(RUNTIME_DIR).exists());
+    }
+
+    #[test]
+    fn signed_out_needs_a_missing_or_cleared_session() {
+        let s = sandbox("signed-out");
+        let p = &s.paths;
+        let file = p.riot_data.join(SESSION_FILE);
+        assert!(p.signed_out(), "no file");
+        sign_in(&p.riot_data, "puuid-a", "Alpha");
+        assert!(!p.signed_out());
+        fs::write(
+            &file,
+            "psl:\n    authorization:\n        riot-client: null\n",
+        )
+        .unwrap();
+        assert!(p.signed_out(), "cleared by the client");
+        fs::write(
+            &file,
+            "psl:\n    authorization:\n        riot-client:\n            v2: x\n",
+        )
+        .unwrap();
+        assert!(!p.signed_out(), "a format Switcher doesn't know");
+        assert!(p.current().is_none());
+    }
+
+    #[test]
+    fn opening_only_the_client_keeps_the_remembered_game() {
+        let mut acc = account("puuid-a", "Alpha");
+        acc.launched(None, 5);
+        assert_eq!((acc.game, acc.last_used), (Some(Game::Valorant), 5));
+        acc.launched(Some(Game::Tft), 6);
+        assert_eq!((acc.game, acc.last_used), (Some(Game::Tft), 6));
+        acc.remember_game = false;
+        acc.launched(Some(Game::League), 7);
+        assert_eq!(acc.game, Some(Game::Tft), "not asked to remember");
+    }
+
+    /// The stored game must never change its spelling: older versions drop an
+    /// account whose game they don't know.
+    #[test]
+    fn stored_games_keep_their_names() {
+        for (game, name) in [
+            (Game::League, "\"league\""),
+            (Game::Valorant, "\"valorant\""),
+            (Game::Tft, "\"tft\""),
+        ] {
+            assert_eq!(serde_json::to_string(&game).unwrap(), name);
+            assert_eq!(serde_json::from_str::<Game>(name).unwrap(), game);
         }
     }
 
